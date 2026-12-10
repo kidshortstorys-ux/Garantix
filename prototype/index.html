@@ -1,0 +1,598 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GARANTIX — Prototipo interactivo</title>
+<meta name="claude:search" content="Prototipo interactivo de GARANTIX, una cartera digital de garantías y comprobantes de compra con tarjetas tipo wallet en azul oscuro y violeta. Se navega por las 16 pantallas de la app móvil (bienvenida, escáner, productos, asistente, reclamaciones, planes) y por un panel administrativo con métricas de ejemplo. Parecido a una app de cartera digital o fintech.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: fintech internacional, sobrio, seguro, preciso.
+   IDEA: una cartera digital (wallet) donde cada compra es una tarjeta protegida.
+   PICTURE: el teléfono con la app viva, tarjetas con degradado azul→violeta.
+   COLOUR and TYPE: navy #0A1230, azul eléctrico #2F6BFF, violeta #7B5CFF, blanco/negro; Plus Jakarta Sans.
+   LAYOUT: escenario oscuro con el teléfono al centro, índice de pantallas a un lado; panel admin en pestaña aparte. */
+:root{color-scheme:light dark;--bg:light-dark(#eef1f8,#060918);--ink:light-dark(#0b0f1a,#eef1ff);--muted:light-dark(#5b6584,#97a1c4);--line:light-dark(#dfe4f1,#1c2550);--card:light-dark(#fff,#0f1530)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Plus Jakarta Sans",system-ui,sans-serif;overflow-x:clip}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid #2F6BFF;outline-offset:2px}
+.top{display:flex;align-items:center;gap:16px;flex-wrap:wrap;padding:14px max(4vw,16px);background:#0A1230;color:#fff}
+.brand{display:flex;align-items:center;gap:10px;font-weight:800;letter-spacing:.12em}
+.brand small{letter-spacing:0;font-weight:500;color:#9fb0ff}
+.tabs{margin-left:auto;display:flex;gap:6px;background:#141e4d;padding:4px;border-radius:14px}
+.tabs button{border:0;background:none;color:#c9d3ff;padding:10px 16px;border-radius:10px;font-weight:600;min-height:44px}
+.tabs button[aria-selected=true]{background:#2F6BFF;color:#fff}
+.stage{background:radial-gradient(1200px 600px at 70% -10%,#3a2c9b55,transparent),linear-gradient(160deg,#0A1230,#111b45 55%,#1b1453);padding:clamp(20px,4vw,48px) max(4vw,16px);display:grid;grid-template-columns:minmax(0,1fr) 400px minmax(0,1fr);gap:32px;align-items:start}
+.intro{color:#dfe5ff;align-self:center}
+.intro h1{font-size:clamp(32px,4vw,48px);line-height:1.05;margin:0 0 12px;text-wrap:balance;color:#fff}
+.intro p{color:#aab5e6;max-width:36ch;margin:0 0 16px}
+.note{font-size:13px;color:#aab5e6;border-left:2px solid #2F6BFF;padding-left:10px;max-width:40ch}
+.index{color:#dfe5ff}
+.index h2{font-size:16px;margin:0 0 10px;color:#fff}
+.index ol{margin:0;padding:0;list-style:none;display:grid;grid-template-columns:1fr 1fr;gap:4px}
+.index button{width:100%;text-align:left;border:0;background:#ffffff0d;color:#dfe5ff;padding:8px 10px;border-radius:10px;font-size:13.5px;min-height:40px}
+.index button:hover,.index button.on{background:#2F6BFF33;color:#fff}
+.index b{color:#7f9bff;font-weight:700;margin-right:6px}
+.phone{width:400px;height:820px;border-radius:54px;background:#03050d;padding:12px;box-shadow:0 40px 90px #0009,inset 0 0 0 2px #2a3366}
+.app{--a-bg:#F5F7FC;--a-ink:#0B0F1A;--a-mut:#5b6584;--a-card:#fff;--a-line:#e4e8f3;--a-field:#edf1fa;height:100%;border-radius:42px;overflow:hidden;background:var(--a-bg);color:var(--a-ink);display:flex;flex-direction:column;position:relative}
+.app.dark{--a-bg:#070B1A;--a-ink:#eef1ff;--a-mut:#97a1c4;--a-card:#111833;--a-line:#1d2650;--a-field:#141c3a}
+.status{height:44px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 28px;font-size:13px;font-weight:700}
+.view{flex:1;overflow-y:auto;padding:4px 20px 24px;scrollbar-width:none}
+.view::-webkit-scrollbar{display:none}
+.view.enter{animation:in .32s cubic-bezier(.2,.8,.2,1)}
+@keyframes in{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.view.enter{animation:none}.bar i,.scanline{animation:none!important}}
+.nav{flex:none;display:grid;grid-template-columns:repeat(5,1fr);background:var(--a-card);border-top:1px solid var(--a-line);padding:6px 6px 18px}
+.nav button{border:0;background:none;display:grid;justify-items:center;gap:2px;font-size:11px;font-weight:600;color:var(--a-mut);padding:6px 0;min-height:48px}
+.nav button.on{color:#2F6BFF}
+.nav svg{width:24px;height:24px}
+.nav .scan{background:linear-gradient(135deg,#2F6BFF,#7B5CFF);color:#fff;border-radius:16px;margin:0 6px}
+.h1{font-size:28px;font-weight:800;line-height:1.1;margin:8px 0 6px}
+.h2{font-size:17px;font-weight:700;margin:22px 0 10px;display:flex;justify-content:space-between;align-items:center}
+.h2 button{border:0;background:none;color:#2F6BFF;font-weight:600;font-size:14px}
+.mut{color:var(--a-mut);font-size:14px}
+.row{display:flex;align-items:center;gap:10px}
+.card{background:var(--a-card);border-radius:20px;padding:16px}
+.list{display:grid;gap:10px}
+.btn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:52px;border-radius:16px;border:0;background:#2F6BFF;color:#fff;font-weight:700;font-size:16px}
+.btn.ghost{background:transparent;border:1.5px solid var(--a-line);color:var(--a-ink)}
+.btn.white{background:#fff;color:#0A1230}
+.btn.sm{min-height:44px;font-size:14px;width:auto;padding:0 16px}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.field{display:grid;gap:6px;margin-bottom:12px;font-size:13px;font-weight:600;color:var(--a-mut)}
+.field input,.field select,.field textarea{background:var(--a-field);border:1.5px solid transparent;border-radius:14px;padding:13px 14px;font-size:16px;color:var(--a-ink);font-weight:500;width:100%}
+.field input:focus,.field select:focus,.field textarea:focus{border-color:#2F6BFF;outline:none}
+.err{color:#E5484D;font-size:13px;margin:4px 0 8px}
+.hero{border-radius:28px;padding:22px;color:#fff;background:linear-gradient(135deg,#1B2C7A,#2F6BFF 55%,#7B5CFF);box-shadow:0 18px 40px #2F6BFF55}
+.hero .big{font-size:36px;font-weight:800;line-height:1.1;white-space:nowrap}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:14px}
+.stat{background:var(--a-card);border-radius:18px;padding:12px;border:0;text-align:left;min-height:44px}
+.stat b{display:block;font-size:22px;font-weight:800}
+.stat span{font-size:12px;color:var(--a-mut)}
+.dot{width:8px;height:8px;border-radius:50%;display:inline-block}
+.wallet{position:relative;border:0;width:100%;text-align:left;border-radius:24px;padding:18px;color:#fff;min-height:176px;display:flex;flex-direction:column;box-shadow:0 14px 30px #1b2c7a44;overflow:hidden}
+.wallet::after{content:"";position:absolute;right:-40px;top:-60px;width:180px;height:180px;border-radius:50%;background:#ffffff14}
+.wallet .brandline{font-size:11px;letter-spacing:.14em;opacity:.75;font-weight:700}
+.wallet .name{font-size:21px;font-weight:800;margin-top:auto;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wallet .sub{font-size:13px;opacity:.75}
+.bar{height:6px;border-radius:4px;background:#ffffff33;margin:12px 0 8px;overflow:hidden}
+.bar i{display:block;height:100%;background:#fff;border-radius:4px;animation:grow .9s cubic-bezier(.2,.8,.2,1)}
+@keyframes grow{from{width:0}}
+.pill{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:700;padding:4px 10px;border-radius:20px;white-space:nowrap}
+.tile{display:flex;align-items:center;gap:12px;background:var(--a-card);border-radius:18px;padding:12px 14px;border:0;width:100%;text-align:left;min-height:64px}
+.ico{width:44px;height:44px;flex:none;border-radius:14px;display:grid;place-items:center;color:#fff;background:linear-gradient(135deg,#2F6BFF,#7B5CFF)}
+.ico svg{width:22px;height:22px}
+.tile .t{font-weight:700;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tile .s{font-size:13px}
+.tile .p{margin-left:auto;font-weight:700;white-space:nowrap}
+.chips{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px;scrollbar-width:none}
+.chip{flex:none;border:1.5px solid var(--a-line);background:var(--a-card);border-radius:20px;padding:8px 14px;font-size:13px;font-weight:600;min-height:40px}
+.chip.on{background:#2F6BFF;border-color:#2F6BFF;color:#fff}
+.kv{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid var(--a-line);font-size:14px}
+.kv:last-child{border:0}.kv b{text-align:right}
+.ring{width:92px;height:92px;flex:none}
+.warn{background:#F2A00722;border-radius:18px;padding:14px;font-size:14px}
+.demo{background:#F2A00722;color:inherit;border-radius:14px;padding:10px 12px;font-size:12.5px;margin-bottom:12px}
+.bubble{max-width:86%;padding:12px 14px;border-radius:18px;font-size:14.5px;margin:6px 0;white-space:pre-wrap}
+.bubble.me{margin-left:auto;background:linear-gradient(135deg,#2F6BFF,#7B5CFF);color:#fff}
+.bubble.ai{background:var(--a-card)}
+.composer{display:flex;gap:8px;padding:10px 16px;background:var(--a-bg)}
+.composer input{flex:1;background:var(--a-field);border:0;border-radius:14px;padding:12px 14px;font-size:16px}
+.composer button{width:48px;height:48px;border-radius:14px;border:0;background:#2F6BFF;color:#fff;font-size:20px}
+.scanner{aspect-ratio:3/4;border-radius:26px;background:#0A1230;position:relative;overflow:hidden;display:grid;place-items:center;color:#ffffff99;text-align:center;font-size:14px}
+.scanner img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:.85}
+.frame{position:absolute;inset:22px;border:2px solid #2F6BFF;border-radius:20px}
+.scanline{position:absolute;left:34px;right:34px;height:2px;background:#2F6BFF;box-shadow:0 0 14px #2F6BFF;animation:scan 2.4s ease-in-out infinite alternate}
+@keyframes scan{from{top:30px}to{top:calc(100% - 32px)}}
+.plan{border-radius:22px;padding:18px;background:var(--a-card);border:2px solid transparent;width:100%;text-align:left;margin-bottom:12px}
+.plan.on{background:linear-gradient(135deg,#1B2C7A,#2F6BFF 60%,#7B5CFF);color:#fff}
+.plan .price{font-size:26px;font-weight:800;white-space:nowrap}
+.plan ul{margin:8px 0 0;padding:0;list-style:none;font-size:14px}
+.plan li::before{content:"✓  ";font-weight:800;color:#1FB57A}
+.plan.on li::before{color:#fff}
+.save{background:#1FB57A;color:#fff;font-size:12px;font-weight:700;border-radius:20px;padding:4px 10px;white-space:nowrap}
+.switch{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid var(--a-line);font-size:15px}
+.switch input{width:46px;height:28px;accent-color:#2F6BFF}
+.seg{display:grid;grid-template-columns:repeat(3,1fr);background:var(--a-field);border-radius:14px;padding:4px}
+.seg button{border:0;background:none;border-radius:10px;padding:10px 4px;font-weight:600;font-size:14px;min-height:44px}
+.seg button.on{background:var(--a-card);box-shadow:0 2px 8px #0002}
+details.card summary{font-weight:700;cursor:pointer;list-style:none}
+details.card summary::-webkit-details-marker{display:none}
+details.card p{margin:10px 0 0;font-size:14px;color:var(--a-mut)}
+.steps{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin:10px 0}
+.steps i{height:6px;border-radius:3px;background:#2F6BFF26}.steps i.on{background:#2F6BFF}
+.letter{white-space:pre-wrap;font-size:13px;line-height:1.5;max-height:280px;overflow:auto}
+.welcome{position:absolute;inset:0;padding:64px 28px 36px;display:flex;flex-direction:column;color:#fff;background:linear-gradient(180deg,#0A1230,#16206A 60%,#3A2C9B)}
+.welcome h1{font-size:40px;line-height:1.05;margin:auto 0 14px}
+.toast{position:absolute;left:16px;right:16px;bottom:96px;background:#0A1230;color:#fff;border-radius:14px;padding:12px 14px;font-size:14px;box-shadow:0 10px 30px #0006;animation:in .25s}
+.dots{display:flex;justify-content:center;gap:6px;margin:18px 0}
+.dots i{width:8px;height:8px;border-radius:4px;background:#2F6BFF40;transition:width .25s}.dots i.on{width:22px;background:#2F6BFF}
+.tut{width:150px;height:150px;border-radius:44px;margin:40px auto 30px;display:grid;place-items:center;background:linear-gradient(135deg,#1B2C7A,#2F6BFF,#7B5CFF);box-shadow:0 20px 40px #2F6BFF55;color:#fff}
+.tut svg{width:72px;height:72px}
+/* Admin */
+.admin{padding:clamp(20px,3vw,40px) max(4vw,16px);max-width:1240px;margin:0 auto}
+.admin h1{font-size:clamp(28px,3vw,40px);line-height:1.1;margin:0 0 6px;text-wrap:balance}
+.badge{display:inline-block;background:#F2A00722;border-radius:10px;padding:6px 10px;font-size:13px;margin:6px 0 18px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
+.kpi{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px}
+.kpi span{font-size:13px;color:var(--muted)}
+.kpi b{display:block;font-size:26px;font-weight:800;white-space:nowrap}
+.kpi small{color:var(--muted);font-size:12.5px}
+.grid2{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:16px;margin-top:16px}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:18px}
+.panel h2{font-size:17px;margin:0 0 4px}
+.fig{position:relative;min-height:240px}.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+.hbar{display:grid;grid-template-columns:9em minmax(0,1fr) 6.5em;gap:10px;align-items:center;font-size:14px;margin:8px 0}
+.hbar i{display:block;height:14px;border-radius:7px;background:linear-gradient(90deg,#2F6BFF,#7B5CFF)}
+.hbar span:last-child{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{text-align:left;padding:10px 8px;border-bottom:1px solid var(--line)}
+th{font-size:12.5px;color:var(--muted);font-weight:600}
+td.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.admin select{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:6px 8px;min-height:36px}
+.lock{max-width:460px;margin:40px auto;text-align:center}
+.scroll{overflow-x:auto}
+@media(max-width:1100px){.stage{grid-template-columns:minmax(0,1fr) 400px}.index{grid-column:1/-1}}
+@media(max-width:820px){.stage{grid-template-columns:1fr;justify-items:center}.intro,.index{width:100%;max-width:520px}.grid2{grid-template-columns:1fr}}
+@media(max-width:600px){
+  .stage{padding:0;gap:0;background:#0A1230}.intro,.index{display:none}
+  .phone{width:100%;height:calc(100dvh - 72px);border-radius:0;padding:0;box-shadow:none}
+  .app{border-radius:0}.status{display:none}
+  table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--muted)}.stack td:empty{display:none}
+  .hbar{grid-template-columns:6.5em minmax(0,1fr) 5.5em}
+}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<header class="top">
+  <div class="brand"><svg width="30" height="34" viewBox="0 0 100 112" aria-hidden="true"><defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1B2C7A"/><stop offset=".55" stop-color="#2F6BFF"/><stop offset="1" stop-color="#7B5CFF"/></linearGradient></defs><path d="M50 2C66 12 82 14 95 15c0 48-15 78-45 95C20 93 5 63 5 15 18 14 34 12 50 2Z" fill="url(#lg)" stroke="#ffffff40" stroke-width="3"/><path d="M68 40A22 22 0 1 0 72 60M42 56l8 9 20-22" fill="none" stroke="#fff" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/></svg>GARANTIX <small>Protege lo que compras.</small></div>
+  <nav class="tabs" role="tablist" aria-label="Vista">
+    <button role="tab" aria-selected="true" data-tab="app">App móvil</button>
+    <button role="tab" aria-selected="false" data-tab="admin">Panel administrativo</button>
+  </nav>
+</header>
+
+<section id="tab-app">
+  <div class="stage">
+    <div class="intro">
+      <h1>Tus garantías, en una cartera digital.</h1>
+      <p>Prototipo navegable de la app GARANTIX: registra compras, sigue el vencimiento de cada garantía y genera reclamaciones.</p>
+      <p class="note">Datos de ejemplo guardados solo en este navegador. La IA, la nube y los pagos reales viven en la app Flutter + Firebase del repositorio; aquí no se simulan.</p>
+    </div>
+    <div class="phone"><div class="app" id="app" aria-live="polite"></div></div>
+    <aside class="index">
+      <h2>Ir a una pantalla</h2>
+      <ol id="index"></ol>
+    </aside>
+  </div>
+</section>
+
+<section id="tab-admin" hidden>
+  <div class="admin" id="admin"></div>
+</section>
+
+<script>
+{
+/* ---------- utilidades ---------- */
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const money = n => new Intl.NumberFormat('es-MX',{style:'currency',currency:'MXN',maximumFractionDigits:0}).format(n||0);
+const pad = n => String(n).padStart(2,'0');
+const today = () => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), d.getDate()); };
+const iso = d => `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+const parse = s => { const [y,m,d] = String(s).split('-').map(Number); return new Date(y, m-1, d); };
+const fmtDate = s => parse(s).toLocaleDateString('es-MX',{day:'numeric',month:'short',year:'numeric'});
+const fmtLong = s => parse(s).toLocaleDateString('es-MX',{day:'numeric',month:'long',year:'numeric'});
+const daysAgo = n => { const d = today(); d.setDate(d.getDate()-n); return iso(d); };
+const norm = s => String(s).normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase();
+function addMonths(s, m){ const d = parse(s); const t = d.getFullYear()*12 + d.getMonth() + m; const y = Math.floor(t/12), mo = t%12; const last = new Date(y, mo+1, 0).getDate(); return iso(new Date(y, mo, Math.min(d.getDate(), last))); }
+const expiry = p => p.months ? addMonths(p.date, p.months) : null;
+const daysLeft = p => { const e = expiry(p); return e ? Math.round((parse(e) - today())/864e5) : null; };
+const status = p => { const d = daysLeft(p); return d === null ? 'unconfirmed' : d < 0 ? 'expired' : d <= 90 ? 'soon' : 'active'; };
+const consumed = p => { const e = expiry(p); if (!e) return 0; const tot = parse(e)-parse(p.date); return Math.min(1, Math.max(0, (today()-parse(p.date))/tot)); };
+const ST = {active:['Activa','#1FB57A'], soon:['Por vencer','#F2A007'], expired:['Vencida','#E5484D'], unconfirmed:['Por confirmar','#8A94B8']};
+const SOURCES = {receipt:'Impresa en el comprobante', manufacturer:'Póliza del fabricante', user:'Confirmada por el usuario', unknown:'Sin confirmar'};
+const CATS = {phones:'Telefonía', appliances:'Electrodomésticos', computing:'Cómputo', electronics:'Electrónica', furniture:'Muebles', tools:'Herramientas', other:'Otros'};
+const daysLabel = p => { const d = daysLeft(p); if (d === null) return 'Garantía sin confirmar'; if (d < 0) return `Venció hace ${-d} días`; if (d === 0) return 'Vence hoy'; return `${d} días restantes`; };
+const GRAD = [['#15215C','#2F6BFF'],['#2A1B6E','#7B5CFF'],['#0E2A4F','#2B8CFF'],['#231F4F','#5B6BFF']];
+const I = {
+  home:'<path d="M3 11 12 4l9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
+  wallet:'<rect x="3" y="6" width="18" height="14" rx="3"/><path d="M3 10h18M16 15h2"/>',
+  scan:'<path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M7 12h10"/>',
+  spark:'<path d="M12 3l2 6 6 2-6 2-2 6-2-6-6-2 6-2z"/>',
+  user:'<circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/>',
+  bell:'<path d="M6 16V11a6 6 0 1 1 12 0v5l2 2H4zM10 21h4"/>',
+  phones:'<rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/>',
+  appliances:'<rect x="5" y="2" width="14" height="20" rx="2"/><path d="M5 10h14M9 6v1M9 13v3"/>',
+  computing:'<rect x="4" y="5" width="16" height="11" rx="1"/><path d="M2 19h20"/>',
+  electronics:'<path d="M4 14v-2a8 8 0 0 1 16 0v2"/><rect x="3" y="14" width="4" height="6" rx="1"/><rect x="17" y="14" width="4" height="6" rx="1"/>',
+  furniture:'<path d="M5 11V7a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v4M3 11h18v5H3zM5 16v3M19 16v3"/>',
+  tools:'<path d="M14 6a4 4 0 0 0 5 5l-9 9-3-3 9-9a4 4 0 0 1-2-2z"/>',
+  other:'<path d="M3 7l9-4 9 4-9 4zM3 7v10l9 4 9-4V7M12 11v10"/>',
+  shield:'<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/>',
+  gavel:'<path d="M14 4l6 6M11 7l6 6M8 10l4-4 6 6-4 4zM3 21l7-7"/>',
+  doc:'<path d="M6 2h9l5 5v15H6z"/><path d="M14 2v6h6M9 13h8M9 17h6"/>',
+  clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'
+};
+const svg = (k, w=24) => `<svg viewBox="0 0 24 24" width="${w}" height="${w}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${I[k]||I.other}</svg>`;
+
+/* ---------- estado (localStorage, con respaldo en memoria) ---------- */
+const KEY = 'garantix-proto-v1';
+const seed = () => ({
+  user:null, onboarded:false, dark:false, plan:'free', reminders:true, admin:false,
+  products:[
+    {id:'p1', name:'iPhone 16 Pro', brand:'Apple', model:'A3083', cat:'phones', price:27999, store:'Liverpool', date:daysAgo(300), months:12, source:'manufacturer', receipt:true},
+    {id:'p2', name:'Refrigerador French Door', brand:'LG', model:'GM78SXT', cat:'appliances', price:32490, store:'Home Depot', date:daysAgo(160), months:24, source:'receipt', evidence:'"GARANTÍA 2 AÑOS" impreso en el ticket', receipt:true},
+    {id:'p3', name:'MacBook Air 13"', brand:'Apple', model:'M4', cat:'computing', price:24999, store:'Apple Store', date:daysAgo(410), months:12, source:'manufacturer', receipt:true},
+    {id:'p4', name:'Audífonos WH-1000XM5', brand:'Sony', model:'', cat:'electronics', price:6999, store:'Amazon México', date:daysAgo(40), months:null, source:'unknown', receipt:false}
+  ],
+  claims:[], read:[], seq:10
+});
+let S;
+try { S = JSON.parse(localStorage.getItem(KEY)) || seed(); } catch { S = seed(); }
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} };
+
+let route = S.user ? (S.onboarded ? 'home' : 'tutorial') : 'welcome';
+let params = {}, ui = {q:'', cat:null, tut:0, chat:[], scanImg:null, letter:null, err:null, signup:false, planSel:'annual'};
+let toastT;
+
+const notifications = () => {
+  const out = [];
+  for (const p of S.products) {
+    const d = daysLeft(p);
+    if (d === null) out.push({id:'u'+p.id, pid:p.id, t:'Confirma tu garantía', b:`${p.name}: no encontramos el plazo en el comprobante.`});
+    else if (d >= 0 && d <= 90) out.push({id:'s'+p.id, pid:p.id, t:`Tu garantía vence en ${d} días`, b:`${p.name} (${p.brand}). Revisa si necesitas hacerla efectiva.`});
+  }
+  for (const c of S.claims) out.push({id:'c'+c.id+c.status, pid:c.pid, t:'Reclamación actualizada', b:`Estado: ${CLAIM[c.status]}`});
+  return out;
+};
+const CLAIM = {draft:'Borrador', submitted:'Enviada', review:'En revisión', resolved:'Resuelta', rejected:'Rechazada'};
+const REMEDY = {repair:'Reparación', replacement:'Reposición del producto', refund:'Devolución del dinero'};
+
+/* ---------- componentes ---------- */
+const pill = (st, onDark) => `<span class="pill" style="background:${onDark?'#ffffff2e':ST[st][1]+'22'};color:${onDark?'#fff':ST[st][1]}"><i class="dot" style="background:${ST[st][1]}"></i>${ST[st][0]}</span>`;
+const wallet = (p, i=0) => { const g = GRAD[i%4]; return `<button class="wallet" data-go="product" data-id="${p.id}" style="background:linear-gradient(135deg,${g[0]},${g[1]})">
+  <div class="row" style="position:relative;z-index:1">${svg(p.cat,20)}<span class="brandline">${esc(p.brand).toUpperCase()}</span><span style="margin-left:auto">${pill(status(p),true)}</span></div>
+  <div class="name">${esc(p.name)}</div><div class="sub">${esc(p.store)} · ${fmtDate(p.date)}</div>
+  <div class="bar"><i style="width:${(1-consumed(p))*100}%"></i></div>
+  <div class="row" style="font-size:13px"><span style="flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${daysLabel(p)}</span><b>${money(p.price)}</b></div></button>`; };
+const tile = p => `<button class="tile" data-go="product" data-id="${p.id}"><span class="ico">${svg(p.cat)}</span><span style="min-width:0"><div class="t">${esc(p.name)}</div><div class="s" style="color:${ST[status(p)][1]}">${esc(p.brand)} · ${daysLabel(p)}</div></span><span class="p">${money(p.price)}</span></button>`;
+const demo = t => `<div class="demo">${t}</div>`;
+const back = (to='home', title='') => `<div class="row" style="margin:4px 0 8px"><button class="btn ghost sm" data-go="${to}" aria-label="Regresar" style="width:44px;padding:0">‹</button><b style="font-size:18px">${title}</b></div>`;
+const summary = () => { const s = {total:0, active:0, soon:0, expired:0, unconfirmed:0}; for (const p of S.products){ s.total += +p.price||0; s[status(p)]++; } return s; };
+const canAdd = () => S.plan !== 'free' || S.products.length < 5;
+
+/* ---------- pantallas ---------- */
+const V = {};
+V.welcome = () => `<div class="welcome">
+  <div class="row" style="font-weight:800;letter-spacing:.12em"><svg width="34" height="38" viewBox="0 0 100 112"><path d="M50 2C66 12 82 14 95 15c0 48-15 78-45 95C20 93 5 63 5 15 18 14 34 12 50 2Z" fill="url(#lg)" stroke="#ffffff40" stroke-width="3"/><path d="M68 40A22 22 0 1 0 72 60M42 56l8 9 20-22" fill="none" stroke="#fff" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/></svg>GARANTIX</div>
+  <h1>Protege lo que compras.</h1>
+  <p style="color:#c6cff5;margin:0 0 32px">Tus tickets, facturas y garantías en una cartera digital segura. Te avisamos antes de que venzan.</p>
+  <button class="btn white" data-act="signup">Crear cuenta</button>
+  <button class="btn ghost" style="color:#fff;border-color:#ffffff55;margin-top:12px" data-act="login">Ya tengo cuenta</button></div>`;
+V.auth = () => `${back('welcome', '')}
+  <div class="h1">${ui.signup ? 'Crea tu cuenta' : 'Bienvenido de nuevo'}</div>
+  <p class="mut">${ui.signup ? 'Empieza gratis con hasta 5 productos.' : 'Inicia sesión para ver tus garantías.'}</p>
+  <form id="authForm" novalidate>
+    ${ui.signup ? `<label class="field">Nombre<input name="name" autocomplete="name" required></label>` : ''}
+    <label class="field">Correo electrónico<input name="email" type="email" autocomplete="email" required></label>
+    <label class="field">Contraseña<input name="pass" type="password" autocomplete="${ui.signup?'new-password':'current-password'}" minlength="8" required></label>
+    ${ui.signup ? `<label class="row" style="font-size:13.5px;margin-bottom:12px"><input type="checkbox" name="ok" style="width:20px;height:20px"> Acepto el Aviso de Privacidad y los Términos de uso.</label>` : ''}
+    ${ui.err ? `<div class="err">${esc(ui.err)}</div>` : ''}
+    <button class="btn" type="submit">${ui.signup ? 'Crear cuenta' : 'Iniciar sesión'}</button>
+  </form>
+  <p class="mut" style="text-align:center;margin:18px 0 10px">o continúa con</p>
+  <button class="btn ghost" data-act="social" data-p="Apple"> Continuar con Apple</button>
+  <button class="btn ghost" style="margin-top:10px" data-act="social" data-p="Google">G  Continuar con Google</button>
+  <button class="btn ghost sm" style="margin:14px auto 0;border:0;color:#2F6BFF" data-act="toggleAuth">${ui.signup ? '¿Ya tienes cuenta? Inicia sesión' : '¿No tienes cuenta? Regístrate'}</button>`;
+const TUT = [['scan','Escanea tu ticket','Toma una foto del ticket o factura. Con Premium, la IA extrae producto, marca, precio, tienda y fecha.'],['shield','Garantías verificables','Solo registramos plazos impresos en tu comprobante, en la póliza o que tú confirmas. Nunca inventamos condiciones.'],['bell','Avisos a tiempo','Te recordamos 90, 30 y 7 días antes de que venza cada garantía.'],['gavel','Reclama con respaldo','Genera solicitudes de reclamación y conoce tus derechos como consumidor en México.']];
+V.tutorial = () => { const [k,t,b] = TUT[ui.tut]; return `<div style="text-align:right"><button class="btn ghost sm" style="border:0;margin-left:auto" data-act="tutDone">Omitir</button></div>
+  <div class="tut">${svg(k,72)}</div><div class="h1" style="text-align:center">${t}</div><p style="text-align:center" class="mut">${b}</p>
+  <div class="dots">${TUT.map((_,i)=>`<i class="${i===ui.tut?'on':''}"></i>`).join('')}</div>
+  <button class="btn" data-act="${ui.tut===TUT.length-1?'tutDone':'tutNext'}">${ui.tut===TUT.length-1?'Comenzar':'Siguiente'}</button>`; };
+V.home = () => { const s = summary(); const h = new Date().getHours(); const unread = notifications().filter(n=>!S.read.includes(n.id)).length;
+  const soon = S.products.filter(p=>status(p)==='soon').sort((a,b)=>daysLeft(a)-daysLeft(b)).slice(0,2);
+  return `<div class="row" style="margin:6px 0 14px"><div style="flex:1"><div class="mut">${h<12?'Buenos días':h<19?'Buenas tardes':'Buenas noches'}</div><div style="font-size:21px;font-weight:800">${esc(S.user?.name?.split(' ')[0]||'')}</div></div>
+    <button class="btn ghost sm" style="width:48px;padding:0;position:relative" data-go="notifications" aria-label="Notificaciones">${svg('bell')}${unread?`<span style="position:absolute;top:4px;right:4px;background:#E5484D;color:#fff;font-size:10px;border-radius:9px;padding:0 5px">${unread}</span>`:''}</button></div>
+  <div class="hero"><div style="opacity:.8;font-size:14px">Valor total registrado</div><div class="big" data-count="${s.total}">${money(s.total)}</div>
+    <div style="opacity:.8;font-size:14px;margin-bottom:16px">${S.products.length} productos · plan ${S.plan==='free'?'Free':'Premium'}</div>
+    <button class="btn white" data-go="scan">${svg('scan',20)} Escanear un ticket</button></div>
+  <div class="stats"><button class="stat" data-go="products"><i class="dot" style="background:#1FB57A"></i><b>${s.active+s.soon}</b><span>Activas</span></button>
+    <button class="stat" data-go="expiring"><i class="dot" style="background:#F2A007"></i><b>${s.soon}</b><span>Por vencer</span></button>
+    <button class="stat" data-go="expired"><i class="dot" style="background:#E5484D"></i><b>${s.expired}</b><span>Vencidas</span></button></div>
+  ${s.unconfirmed?`<div class="warn" style="margin-top:12px">${s.unconfirmed} garantía(s) por confirmar. Confirma la duración con tu póliza para activar los avisos.</div>`:''}
+  <div class="h2">Próximas a vencer <button data-go="expiring">Ver todas</button></div>
+  <div class="list">${soon.length ? soon.map(tile).join('') : '<div class="card mut">Nada vence en los próximos 90 días.</div>'}</div>
+  <div class="h2">Compras recientes <button data-go="products">Historial</button></div>
+  <div class="list">${[...S.products].sort((a,b)=>b.date.localeCompare(a.date)).slice(0,2).map(wallet).join('') || '<div class="card mut">Aún no tienes productos.</div>'}</div>
+  <button class="tile" style="margin-top:14px" data-go="assistant"><span class="ico">${svg('spark')}</span><span><div class="t">Asistente Garantix</div><div class="s mut">Pregunta sobre tus garantías y tus derechos.</div></span></button>`; };
+V.products = () => { const terms = norm(ui.q).split(/\s+/).filter(Boolean);
+  let l = S.products.filter(p => terms.every(t => norm([p.name,p.brand,p.model,p.store,CATS[p.cat]].join(' ')).includes(t)));
+  if (ui.cat) l = l.filter(p=>p.cat===ui.cat);
+  const cats = [...new Set(S.products.map(p=>p.cat))];
+  return `<div class="row" style="justify-content:space-between"><div class="h1">Mis productos</div><button class="btn sm" data-act="newProduct" aria-label="Agregar producto">+ Agregar</button></div>
+  <label class="field"><span class="mut" style="font-weight:600">Buscar</span><input id="q" value="${esc(ui.q)}" placeholder="Producto, marca o tienda" autocomplete="off"></label>
+  <div class="chips"><button class="chip ${!ui.cat?'on':''}" data-act="cat" data-c="">Todos</button>${cats.map(c=>`<button class="chip ${ui.cat===c?'on':''}" data-act="cat" data-c="${c}">${CATS[c]}</button>`).join('')}</div>
+  <p class="mut">${l.length} de ${S.products.length} · ${S.plan==='free'?'máx. 5 en Free':'ilimitados'}</p>
+  <div class="list" id="plist">${l.length ? l.map(wallet).join('') : '<div class="card mut">Sin resultados.</div>'}</div>`; };
+V.product = () => { const p = S.products.find(x=>x.id===params.id); if (!p) return back('products','Producto')+'<p class="mut">Producto no encontrado.</p>';
+  const d = daysLeft(p), st = status(p), c = 2*Math.PI*38, frac = d===null?0:1-consumed(p);
+  return `${back('products','Detalle')}${wallet(p)}
+  <div class="card row" style="margin-top:14px;gap:16px"><svg class="ring" viewBox="0 0 92 92"><circle cx="46" cy="46" r="38" fill="none" stroke="${ST[st][1]}33" stroke-width="9"/><circle cx="46" cy="46" r="38" fill="none" stroke="${ST[st][1]}" stroke-width="9" stroke-linecap="round" stroke-dasharray="${c}" stroke-dashoffset="${c*(1-frac)}" transform="rotate(-90 46 46)"/><text x="46" y="52" text-anchor="middle" font-size="20" font-weight="800" fill="currentColor">${d===null?'?':Math.max(0,d)}</text></svg>
+    <div>${pill(st)}<div style="font-weight:800;font-size:17px;margin-top:6px">${daysLabel(p)}</div><div class="mut">${d===null?'Confirma la duración para calcular el vencimiento.':'Vence el '+fmtLong(expiry(p))}</div></div></div>
+  ${p.months?'' : `<div class="warn" style="margin-top:12px"><b>Garantía sin información verificable.</b><br>No encontramos el plazo en tu comprobante. Revisa la póliza y confírmalo. Por ley (LFPC art. 77) la garantía no puede ser menor a 90 días.<br><button class="btn sm" style="margin-top:10px" data-act="edit" data-id="${p.id}">Confirmar duración</button></div>`}
+  <div class="h2">Datos de compra</div><div class="card">
+    <div class="kv"><span>Marca</span><b>${esc(p.brand)}</b></div>${p.model?`<div class="kv"><span>Modelo</span><b>${esc(p.model)}</b></div>`:''}
+    <div class="kv"><span>Categoría</span><b>${CATS[p.cat]}</b></div><div class="kv"><span>Precio</span><b>${money(p.price)} MXN</b></div>
+    <div class="kv"><span>Establecimiento</span><b>${esc(p.store)}</b></div><div class="kv"><span>Fecha de compra</span><b>${fmtLong(p.date)}</b></div></div>
+  <div class="h2">Garantía</div><div class="card">
+    <div class="kv"><span>Duración</span><b>${p.months?p.months+' meses':'Sin confirmar'}</b></div><div class="kv"><span>Origen del dato</span><b>${SOURCES[p.source]}</b></div>
+    ${p.evidence?`<div class="kv"><span>Evidencia</span><b>${esc(p.evidence)}</b></div>`:''}
+    <div class="kv"><span>Comprobante</span><b>${p.receipt?'Guardado de forma privada':'Sin comprobante'}</b></div></div>
+  <div class="list" style="margin-top:16px"><button class="btn" ${st==='expired'?'disabled':''} data-act="claimFor" data-id="${p.id}">${svg('gavel',20)} ${st==='expired'?'Garantía vencida':'Iniciar reclamación'}</button>
+  <div class="row"><button class="btn ghost" data-act="edit" data-id="${p.id}">Editar</button><button class="btn ghost" style="color:#E5484D" data-act="del" data-id="${p.id}">Eliminar</button></div></div>`; };
+V.form = () => { const p = params.draft;
+  return `${back(params.from||'products', p.id?'Editar producto':'Nuevo producto')}
+  ${params.fromScan?`<div class="card row" style="margin-bottom:12px"><img src="${params.fromScan}" alt="Comprobante" style="width:56px;height:56px;object-fit:cover;border-radius:12px"><span class="mut">Comprobante adjunto. Captura los datos: la extracción con IA requiere el backend configurado.</span></div>`:''}
+  <form id="pform" novalidate>
+    <label class="field">Producto *<input name="name" value="${esc(p.name)}" required></label>
+    <label class="field">Marca *<input name="brand" value="${esc(p.brand)}" required></label>
+    <label class="field">Modelo<input name="model" value="${esc(p.model)}"></label>
+    <label class="field">Categoría<select name="cat">${Object.entries(CATS).map(([k,v])=>`<option value="${k}" ${p.cat===k?'selected':''}>${v}</option>`).join('')}</select></label>
+    <label class="field">Precio (MXN) *<input name="price" inputmode="decimal" value="${p.price||''}" required></label>
+    <label class="field">Establecimiento *<input name="store" value="${esc(p.store)}" required></label>
+    <label class="field">Fecha de compra<input name="date" type="date" max="${iso(today())}" value="${p.date}"></label>
+    <div class="h2" style="margin-top:8px">Garantía</div>
+    <p class="mut" style="margin-top:0">Escribe la duración solo si aparece en tu comprobante o póliza. Si la dejas vacía quedará “por confirmar”.</p>
+    <label class="field">Duración en meses<input name="months" inputmode="numeric" value="${p.months||''}"></label>
+    <label class="field">Origen de la información<select name="source">${Object.entries(SOURCES).map(([k,v])=>`<option value="${k}" ${p.source===k?'selected':''}>${v}</option>`).join('')}</select></label>
+    ${ui.err?`<div class="err">${esc(ui.err)}</div>`:''}
+    <button class="btn" type="submit">Guardar</button></form>`; };
+V.scan = () => `<div class="h1">Escáner inteligente</div>
+  ${demo('Prototipo: la foto se guarda solo en este navegador. En la app, el comprobante se sube cifrado y la IA (Premium) extrae los datos en el servidor.')}
+  <div class="scanner">${ui.scanImg?`<img src="${ui.scanImg}" alt="Vista previa del comprobante">`:''}<div class="frame"></div><div class="scanline"></div><span style="position:relative;padding:0 40px">${ui.scanImg?'':'Encuadra el ticket completo con buena luz'}</span></div>
+  <label class="btn" style="margin-top:14px">${svg('scan',20)} Elegir foto del ticket<input type="file" accept="image/*" id="scanFile" hidden></label>
+  <button class="btn ghost" style="margin-top:10px" data-act="newProduct">Capturar manualmente</button>
+  ${S.plan==='free'?`<button class="tile" style="margin-top:12px" data-go="plans"><span class="ico">${svg('spark')}</span><span><div class="t">Extracción automática con IA</div><div class="s mut">Disponible en Premium.</div></span></button>`:''}`;
+const wlist = exp => { const l = S.products.filter(p=>status(p)===(exp?'expired':'soon')).sort((a,b)=>exp?daysLeft(b)-daysLeft(a):daysLeft(a)-daysLeft(b));
+  return `${back('home', exp?'Garantías vencidas':'Próximas a vencer')}<p class="mut">${exp?'Conserva el historial: algunos fabricantes ofrecen reparación con costo o extensiones.':'Garantías que vencen en los próximos 90 días. Te avisamos a los 90, 30 y 7 días.'}</p>
+  <div class="list">${l.length?l.map(tile).join(''):`<div class="card mut">${exp?'Ninguna garantía ha vencido.':'Nada vence en los próximos 90 días.'}</div>`}</div>`; };
+V.expiring = () => wlist(false);
+V.expired = () => wlist(true);
+V.notifications = () => { const ns = notifications(); const up = [];
+  for (const p of S.products){ const e = expiry(p); if (!e) continue; for (const m of [90,30,7]){ const d = parse(e); d.setDate(d.getDate()-m); if (d >= today()) up.push([d,m,p]); } }
+  up.sort((a,b)=>a[0]-b[0]);
+  return `${back('home','Notificaciones')}<div class="list">${ns.length?ns.map(n=>`<button class="tile" data-act="readN" data-n="${n.id}" data-id="${n.pid}"><span class="ico" style="${S.read.includes(n.id)?'opacity:.45':''}">${svg('bell')}</span><span style="min-width:0"><div class="t" style="font-weight:${S.read.includes(n.id)?500:800}">${esc(n.t)}</div><div class="s mut">${esc(n.b)}</div></span></button>`).join(''):'<div class="card mut">Sin notificaciones.</div>'}</div>
+  <div class="h2">Próximos recordatorios</div><div class="card">${up.slice(0,6).map(([d,m,p])=>`<div class="kv"><span>${esc(p.name)} · ${m} días</span><b>${fmtDate(iso(d))}</b></div>`).join('')||'<span class="mut">No hay recordatorios programados.</span>'}</div>
+  <p class="mut">${S.reminders?'Recordatorios activados.':'Recordatorios desactivados en Configuración.'}</p>`; };
+const RIGHTS = [
+  ['Plazo mínimo de garantía','La LFPC (art. 77) establece que la garantía no puede ser inferior a 90 días contados a partir de la entrega del bien. Si el comercio o fabricante ofrece más, aplica el plazo ofrecido.',['minimo','plazo','90','cuanto dura','duracion']],
+  ['Reparación, reposición o devolución','Si el producto tiene defectos o no cumple con lo ofrecido, puedes pedir su reparación, la reposición o la devolución de lo pagado, según el caso (LFPC art. 92).',['repar','cambio','reposicion','devolucion','reembolso','falla','no funciona','defecto']],
+  ['Bonificación','Cuando procede la reparación, reposición o devolución, tienes derecho a una bonificación no menor al 20% del precio pagado (LFPC art. 92 Ter).',['bonificacion','compensacion','20']],
+  ['Si el comercio se niega','Presenta una queja ante Profeco, en línea o en el Teléfono del Consumidor: 55 5568 8722 (CDMX) · 800 468 8722. Lleva comprobante, póliza y evidencia.',['profeco','queja','niega','no quieren','rechaz']]
+];
+function localAnswer(q){ q = norm(q); const out = [];
+  for (const p of S.products) if (q.includes(norm(p.name)) || q.includes(norm(p.brand))) { const d = daysLeft(p);
+    out.push(d===null?`• ${p.name}: no tengo una duración de garantía verificable. Revisa tu póliza y confírmala en el detalle del producto.`:d<0?`• ${p.name}: la garantía venció hace ${-d} días (${SOURCES[p.source].toLowerCase()}).`:`• ${p.name}: quedan ${d} días; vence el ${fmtLong(expiry(p))} (${SOURCES[p.source].toLowerCase()}).`); if (out.length>1) break; }
+  for (const [t,b,k] of RIGHTS) if (k.some(x=>q.includes(x))) out.push(`${t}\n${b}`);
+  return out.length ? out.join('\n\n') + '\n\nInformación general, no asesoría legal. Fuente: LFPC.' : 'Puedo ayudarte con plazos de garantía, qué hacer si tu producto falla, bonificaciones y cómo acudir a Profeco. Menciona un producto para decirte cuántos días de garantía le quedan.'; }
+V.assistant = () => `<div class="h1">Asistente</div>
+  <div class="card row" style="margin-bottom:10px"><span class="ico">${svg('spark')}</span><span class="mut" style="font-size:13.5px">Modo base de conocimiento (sin IA): respondo con la LFPC y tus garantías registradas. Nunca supongo plazos que no estén verificados.</span></div>
+  ${ui.chat.length?'':`<div class="chips" style="flex-wrap:wrap">${['¿Cuánto dura como mínimo una garantía?','Mi producto falla, ¿qué puedo pedir?','¿Cuánto le queda a mis audífonos Sony?','¿Qué hago si la tienda se niega?'].map(q=>`<button class="chip" data-act="ask" data-q="${esc(q)}">${esc(q)}</button>`).join('')}</div>`}
+  <div id="chat">${ui.chat.map(([me,t])=>`<div class="bubble ${me?'me':'ai'}">${esc(t)}</div>`).join('')}</div>`;
+V.claims = () => `${back('profile','Reclamaciones')}
+  <button class="btn" data-act="claimFor" data-id="">+ Nueva reclamación</button>
+  <div class="list" style="margin-top:14px">${S.claims.length?S.claims.map(c=>{ const p = S.products.find(x=>x.id===c.pid); const idx = ['draft','submitted','review','resolved'].indexOf(c.status);
+    return `<div class="card"><div class="row"><b style="flex:1">${esc(p?.name||'Producto eliminado')}</b><span class="pill" style="background:#2F6BFF22;color:#2F6BFF">${CLAIM[c.status]}</span></div><div class="mut">${REMEDY[c.remedy]} · ${fmtDate(c.date)}</div>
+      <div class="steps">${[0,1,2,3].map(i=>`<i class="${i<=(c.status==='rejected'?3:idx)?'on':''}" ${c.status==='rejected'&&i===3?'style="background:#E5484D"':''}></i>`).join('')}</div>
+      <label class="field" style="margin:0">Actualizar estado<select data-act="claimStatus" data-id="${c.id}">${Object.entries(CLAIM).map(([k,v])=>`<option value="${k}" ${k===c.status?'selected':''}>${v}</option>`).join('')}</select></label></div>`; }).join(''):'<div class="card mut">Sin reclamaciones. Cuando un producto falle, genera aquí tu solicitud.</div>'}</div>
+  <div class="h2">Tus derechos como consumidor</div><div class="list">${RIGHTS.map(([t,b])=>`<details class="card"><summary>${t}</summary><p>${b}</p></details>`).join('')}</div>
+  <p class="mut" style="font-size:12px">Información general, no asesoría legal. Fuente: Ley Federal de Protección al Consumidor (diputados.gob.mx/LeyesBiblio/pdf/LFPC.pdf).</p>`;
+V.claimNew = () => { const el = S.products.filter(p=>status(p)!=='expired');
+  return `${back('claims','Nueva reclamación')}<form id="cform">
+  <label class="field">Producto<select name="pid">${el.map(p=>`<option value="${p.id}" ${p.id===params.id?'selected':''}>${esc(p.name)}</option>`).join('')}</select></label>
+  <label class="field">Describe la falla<textarea name="problem" rows="4" placeholder="Qué ocurre, desde cuándo y en qué condiciones de uso">${esc(params.problem||'')}</textarea></label>
+  <label class="field">Solicito<select name="remedy">${Object.entries(REMEDY).map(([k,v])=>`<option value="${k}" ${params.remedy===k?'selected':''}>${v}</option>`).join('')}</select></label>
+  ${ui.err?`<div class="err">${esc(ui.err)}</div>`:''}<button class="btn" type="submit">${svg('doc',20)} Generar solicitud</button></form>
+  ${ui.letter?`<div class="card letter" style="margin-top:14px" tabindex="0">${esc(ui.letter)}</div><div class="row" style="margin-top:10px"><button class="btn ghost" data-act="copy">Copiar</button><button class="btn" data-act="saveClaim">Guardar y seguir</button></div>`:''}`; };
+function letter(p, problem, remedy){ const exp = expiry(p);
+  return `${fmtLong(iso(today()))}\n\nA quien corresponda — ${p.store}\n\nAsunto: Solicitud de ${REMEDY[remedy].toLowerCase()} al amparo de la garantía\n\nPor medio de la presente, yo, ${S.user?.name||''}, solicito hacer efectiva la garantía del siguiente producto:\n\n• Producto: ${p.name}${p.model?' (modelo '+p.model+')':''}\n• Marca: ${p.brand}\n• Fecha de compra: ${fmtLong(p.date)}\n• Precio pagado: ${money(p.price)} MXN\n• Establecimiento: ${p.store}\n• Vigencia de la garantía: ${exp?'hasta el '+fmtLong(exp):'según póliza adjunta'}\n\nDescripción del problema:\n${problem}\n\nCon fundamento en los artículos 77, 92 y 92 Ter de la Ley Federal de Protección al Consumidor, solicito la ${REMEDY[remedy].toLowerCase()} del producto y, en su caso, la bonificación correspondiente.\n\nAdjunto copia del comprobante de compra y de la póliza de garantía.\n\n${S.user?.name||''}`; }
+const PLANS = {free:['GARANTIX FREE','$0 MXN',['Hasta 5 productos','Almacenamiento de comprobantes','Notificaciones básicas','Administración manual de garantías']],monthly:['GARANTIX PREMIUM','$99 MXN / mes',['Productos ilimitados','Escaneo con inteligencia artificial','Almacenamiento en la nube','Notificaciones personalizadas','Asistente inteligente de reclamaciones','Análisis de cobertura','Sin publicidad']],annual:['GARANTIX PREMIUM ANUAL','$899 MXN / año',['Todas las funciones Premium','Ahorra $289 MXN al año frente al mensual']]};
+V.plans = () => `${back('profile','Planes')}${demo('Prototipo: el botón activa Premium solo en este navegador para explorar la interfaz. En la app, el cobro se hace con compras integradas de App Store / Google Play (RevenueCat) y en la web con Stripe.')}
+  ${Object.entries(PLANS).map(([k,[t,pr,f]])=>`<button class="plan ${ui.planSel===k?'on':''}" data-act="pickPlan" data-k="${k}"><div class="row"><b style="flex:1">${t}</b>${k==='annual'?'<span class="save">Ahorra $289</span>':''}</div><div class="price">${pr}</div><ul>${f.map(x=>`<li>${x}</li>`).join('')}</ul></button>`).join('')}
+  <button class="btn" data-act="buy" ${S.plan===ui.planSel?'disabled':''}>${S.plan===ui.planSel?'Plan activo':'Activar '+PLANS[ui.planSel][0]+' (demo)'}</button>
+  <p class="mut" style="font-size:12px">La suscripción se renueva automáticamente salvo que la canceles al menos 24 horas antes del fin del periodo, desde los ajustes de tu cuenta de la tienda.</p>`;
+V.profile = () => { const s = summary(); return `<div class="h1">Perfil</div>
+  <div class="row" style="margin:10px 0 16px"><span class="ico" style="width:64px;height:64px;border-radius:32px;font-size:26px;font-weight:800">${esc((S.user?.name||'?')[0].toUpperCase())}</span><div><b style="font-size:19px">${esc(S.user?.name)}</b><div class="mut">${esc(S.user?.email)}</div><b style="color:#7B5CFF;font-size:14px">${PLANS[S.plan][0]}</b></div></div>
+  <div class="stats" style="grid-template-columns:1fr 1fr"><div class="stat"><b>${S.products.length}</b><span>Productos</span></div><div class="stat"><b>${money(s.total)}</b><span>Valor protegido</span></div></div>
+  <div class="list" style="margin-top:14px">${[['plans','spark','Planes y suscripción'],['claims','gavel','Centro de reclamaciones'],['notifications','bell','Notificaciones'],['expiring','clock','Próximas a vencer'],['expired','clock','Garantías vencidas'],['settings','shield','Configuración y privacidad'],['help','doc','Centro de ayuda']].map(([r,i,t])=>`<button class="tile" style="min-height:56px" data-go="${r}"><span class="ico" style="width:36px;height:36px;border-radius:11px">${svg(i,18)}</span><span class="t">${t}</span><span class="p mut">›</span></button>`).join('')}</div>
+  <button class="btn ghost" style="margin-top:14px" data-act="logout">Cerrar sesión</button>`; };
+V.settings = () => `${back('profile','Configuración y privacidad')}
+  <div class="h2">Apariencia</div><div class="seg"><button class="${!S.dark?'on':''}" data-act="theme" data-v="0">Claro</button><button class="${S.dark?'on':''}" data-act="theme" data-v="1">Oscuro</button><button data-act="theme" data-v="sys">Sistema</button></div>
+  <div class="h2">Notificaciones</div><div class="card"><label class="switch">Recordatorios 90, 30 y 7 días<input type="checkbox" data-act="rem" ${S.reminders?'checked':''}></label></div>
+  <div class="h2">Seguridad y privacidad</div><div class="card">
+    <div class="kv"><span>Cifrado</span><b>TLS en tránsito y cifrado en reposo</b></div>
+    <div class="kv"><span>Comprobantes</span><b>Privados por usuario</b></div>
+    <div class="kv"><span>Aviso de privacidad</span><b>garantix.app/privacidad</b></div>
+    <div class="kv"><span>Derechos ARCO</span><b>soporte@garantix.app</b></div></div>
+  <button class="btn ghost" style="color:#E5484D;margin-top:14px" data-act="delAccount">Eliminar mi cuenta y mis datos</button>
+  ${params.confirmDel?`<div class="warn" style="margin-top:10px">Se eliminarán de forma permanente tus productos, comprobantes y reclamaciones de este navegador. <div class="row" style="margin-top:10px"><button class="btn ghost sm" data-act="cancelDel">Cancelar</button><button class="btn sm" style="background:#E5484D" data-act="confirmDel">Eliminar</button></div></div>`:''}`;
+V.help = () => `${back('profile','Centro de ayuda')}<div class="list">${[['¿La IA puede inventar la garantía de mi producto?','No. Solo registramos plazos impresos en tu comprobante, de la póliza del fabricante o confirmados por ti. Si no hay información verificable, te pedimos confirmarla.'],['¿Quién puede ver mis tickets?','Solo tú. Cada comprobante se guarda en una carpeta privada ligada a tu cuenta.'],['¿Cómo cancelo Premium?','Desde los ajustes de suscripciones de tu cuenta de App Store o Google Play. Conservas Premium hasta el final del periodo pagado.'],['¿Qué pasa si supero 5 productos en Free?','Tus productos se conservan; para registrar más necesitas Premium.'],['¿Cuándo recibo avisos?','90, 30 y 7 días antes del vencimiento de cada garantía confirmada.']].map(([q,a])=>`<details class="card"><summary>${q}</summary><p>${a}</p></details>`).join('')}</div>
+  <div class="h2">Contacto</div><div class="card"><div class="kv"><span>Soporte Garantix</span><b>soporte@garantix.app</b></div><div class="kv"><span>Profeco</span><b>55 5568 8722 · 800 468 8722</b></div></div>`;
+
+const TABS = ['home','products','scan','assistant','profile'];
+const NAMES = [['welcome','Bienvenida'],['auth','Registro e inicio de sesión'],['tutorial','Tutorial inicial'],['home','Panel principal'],['scan','Escáner inteligente'],['products','Mis productos'],['product','Detalle y garantía'],['expiring','Próximas a vencer'],['expired','Garantías vencidas'],['notifications','Notificaciones'],['assistant','Asistente IA'],['claims','Reclamaciones'],['plans','Planes'],['profile','Perfil'],['settings','Configuración y privacidad'],['help','Centro de ayuda']];
+
+/* ---------- render ---------- */
+const appEl = document.getElementById('app');
+function render(animate=true){
+  appEl.className = 'app' + (S.dark ? ' dark' : '');
+  const nav = TABS.includes(route) && S.user;
+  const clock = new Date().toLocaleTimeString('es-MX',{hour:'2-digit',minute:'2-digit'});
+  const body = route === 'welcome' ? V.welcome() : `<div class="status"><span>${clock}</span><span>●●● ▮</span></div><div class="view ${animate?'enter':''}" id="view">${(S.user||route==='auth'?'':'')}${V[route]()}</div>`;
+  appEl.innerHTML = body + (route==='assistant' ? `<form class="composer" id="ask"><input id="askIn" placeholder="Escribe tu pregunta…" aria-label="Pregunta" autocomplete="off"><button aria-label="Enviar">↑</button></form>` : '') +
+    (nav ? `<nav class="nav" aria-label="Navegación principal">${[['home','home','Inicio'],['products','wallet','Productos'],['scan','scan','Escanear'],['assistant','spark','Asistente'],['profile','user','Perfil']].map(([r,i,t])=>`<button data-go="${r}" class="${route===r?'on':''} ${r==='scan'?'scan':''}" aria-current="${route===r?'page':'false'}">${svg(i)}${t}</button>`).join('')}</nav>` : '');
+  document.querySelectorAll('#index button').forEach(b=>b.classList.toggle('on', b.dataset.r===route));
+  const c = document.getElementById('chat'); if (c) c.parentElement.scrollTop = 1e6;
+}
+function go(r, p={}){
+  const needsUser = !['welcome','auth'].includes(r);
+  if (needsUser && !S.user) { S.user = {name:'Ana López', email:'ana@ejemplo.mx'}; save(); }
+  if (r==='tutorial') ui.tut = 0;
+  if (r==='product' && !p.id) p.id = S.products[0]?.id;
+  route = r; params = p; ui.err = null; if (r!=='claimNew') ui.letter = null;
+  render();
+}
+function toast(t){ clearTimeout(toastT); appEl.querySelector('.toast')?.remove(); const d = document.createElement('div'); d.className='toast'; d.textContent=t; appEl.appendChild(d); toastT = setTimeout(()=>d.remove(), 3200); }
+const blank = () => ({id:'', name:'', brand:'', model:'', cat:'electronics', price:'', store:'', date:iso(today()), months:'', source:'unknown', receipt:false});
+
+document.getElementById('index').innerHTML = NAMES.map(([r,t],i)=>`<li><button data-r="${r}"><b>${i+1}</b>${t}</button></li>`).join('');
+document.getElementById('index').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.r==='auth') ui.signup = false; go(b.dataset.r); });
+
+appEl.addEventListener('click', e => {
+  const g = e.target.closest('[data-go]'); if (g) { go(g.dataset.go, {id:g.dataset.id}); return; }
+  const a = e.target.closest('[data-act]'); if (!a || a.tagName==='SELECT' || a.type==='checkbox') return;
+  const act = a.dataset.act, id = a.dataset.id;
+  if (act==='signup'||act==='login'){ ui.signup = act==='signup'; route='auth'; ui.err=null; render(); }
+  else if (act==='toggleAuth'){ ui.signup = !ui.signup; ui.err=null; render(); }
+  else if (act==='social') toast(`Inicio con ${a.dataset.p} disponible en la app (Firebase Authentication).`);
+  else if (act==='tutNext'){ ui.tut++; render(); }
+  else if (act==='tutDone'){ S.onboarded = true; save(); go('home'); }
+  else if (act==='cat'){ ui.cat = a.dataset.c || null; render(false); }
+  else if (act==='newProduct'){ if (!canAdd()) { toast('El plan Free permite hasta 5 productos.'); go('plans'); return; } go('form', {draft:blank(), from:route}); }
+  else if (act==='edit') go('form', {draft:{...S.products.find(p=>p.id===id)}, from:'product', backId:id});
+  else if (act==='del'){ S.products = S.products.filter(p=>p.id!==id); save(); go('products'); toast('Producto eliminado'); }
+  else if (act==='claimFor') go('claimNew', {id: id || S.products.find(p=>status(p)!=='expired')?.id});
+  else if (act==='copy'){ navigator.clipboard?.writeText(ui.letter).then(()=>toast('Copiada al portapapeles'), ()=>toast('No se pudo copiar')); }
+  else if (act==='saveClaim'){ S.claims.unshift({id:'c'+(++S.seq), pid:params.id, problem:params.problem, remedy:params.remedy, status:'draft', date:iso(today())}); save(); ui.letter=null; go('claims'); toast('Reclamación guardada'); }
+  else if (act==='ask') ask(a.dataset.q);
+  else if (act==='readN'){ if (!S.read.includes(a.dataset.n)) S.read.push(a.dataset.n); save(); go('product', {id}); }
+  else if (act==='pickPlan'){ ui.planSel = a.dataset.k; render(false); }
+  else if (act==='buy'){ S.plan = ui.planSel; save(); render(false); toast(S.plan==='free'?'Plan Free activo':'Premium activado (demo)'); }
+  else if (act==='logout'){ S.user = null; save(); route='welcome'; render(); }
+  else if (act==='theme'){ S.dark = a.dataset.v==='sys' ? matchMedia('(prefers-color-scheme: dark)').matches : a.dataset.v==='1'; save(); render(false); }
+  else if (act==='delAccount'){ params.confirmDel = true; render(false); }
+  else if (act==='cancelDel'){ params.confirmDel = false; render(false); }
+  else if (act==='confirmDel'){ S = seed(); S.products = []; save(); route='welcome'; render(); }
+});
+appEl.addEventListener('change', e => {
+  const t = e.target;
+  if (t.dataset.act==='claimStatus'){ const c = S.claims.find(x=>x.id===t.dataset.id); c.status = t.value; save(); render(false); toast('Estado actualizado'); }
+  if (t.dataset.act==='rem'){ S.reminders = t.checked; save(); }
+  if (t.id==='scanFile' && t.files[0]){ const r = new FileReader(); r.onload = () => { ui.scanImg = r.result; render(false); setTimeout(()=>{ if (!canAdd()) { toast('El plan Free permite hasta 5 productos.'); go('plans'); return; } const d = blank(); d.receipt = true; go('form', {draft:d, from:'scan', fromScan:ui.scanImg}); }, 900); }; r.readAsDataURL(t.files[0]); }
+});
+appEl.addEventListener('input', e => { if (e.target.id==='q'){ ui.q = e.target.value; const pos = e.target.selectionStart; render(false); const q = document.getElementById('q'); q.focus(); q.setSelectionRange(pos,pos); } });
+appEl.addEventListener('submit', e => {
+  e.preventDefault(); const f = new FormData(e.target);
+  if (e.target.id==='authForm'){ const email = String(f.get('email')||'').trim(), pass = String(f.get('pass')||'');
+    if (ui.signup && !String(f.get('name')||'').trim()) ui.err = 'Escribe tu nombre.';
+    else if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) ui.err = 'Correo inválido.';
+    else if (pass.length < 8) ui.err = 'La contraseña debe tener al menos 8 caracteres.';
+    else if (ui.signup && !f.get('ok')) ui.err = 'Debes aceptar el aviso de privacidad.';
+    else { S.user = {name: ui.signup ? String(f.get('name')).trim() : email.split('@')[0], email}; save(); go(S.onboarded ? 'home' : 'tutorial'); return; }
+    render(false); }
+  if (e.target.id==='pform'){ const d = Object.fromEntries(f); const months = d.months.trim() ? parseInt(d.months, 10) : null; const price = parseFloat(String(d.price).replace(/,/g,''));
+    if (!d.name.trim() || !d.brand.trim() || !d.store.trim()) ui.err = 'Completa los campos obligatorios.';
+    else if (!(price >= 0)) ui.err = 'Precio inválido.';
+    else if (months !== null && !(months >= 1 && months <= 600)) ui.err = 'La duración debe estar entre 1 y 600 meses.';
+    else { let source = months === null ? 'unknown' : (d.source === 'unknown' ? 'user' : d.source);
+      const p = {...params.draft, name:d.name.trim(), brand:d.brand.trim(), model:d.model.trim(), cat:d.cat, price, store:d.store.trim(), date:d.date || iso(today()), months, source};
+      if (!p.id){ p.id = 'p'+(++S.seq); S.products.push(p); } else S.products = S.products.map(x=>x.id===p.id?p:x);
+      save(); ui.scanImg = null; go('product', {id:p.id}); toast('Producto guardado'); return; }
+    params.draft = {...params.draft, ...d}; render(false); }
+  if (e.target.id==='cform'){ const pid = f.get('pid'), problem = String(f.get('problem')||'').trim(), remedy = f.get('remedy'); const p = S.products.find(x=>x.id===pid);
+    if (!p || problem.length < 10){ ui.err = 'Elige el producto y describe la falla (mínimo 10 caracteres).'; ui.letter = null; }
+    else { ui.err = null; ui.letter = letter(p, problem, remedy); }
+    params = {id:pid, problem, remedy}; render(false); }
+  if (e.target.id==='ask'){ const v = document.getElementById('askIn').value; ask(v); }
+});
+function ask(q){ q = String(q||'').trim(); if (!q) return; ui.chat.push([1,q]); ui.chat.push([0, localAnswer(q)]); render(false); document.getElementById('askIn')?.focus(); }
+
+/* ---------- panel administrativo ---------- */
+const AD = (() => { // datos de ejemplo deterministas
+  const months = ['jul','ago','sep','oct','nov','dic'];
+  const users = [1840, 3120, 4980, 7250, 9870, 12640];
+  const premM = [52, 104, 171, 248, 331, 418], premA = [9, 22, 41, 66, 92, 124];
+  return {months, users, premM, premA,
+    active30: 7310, products: 41280, cancels: 37,
+    costs: [['Infraestructura (Firebase/GCP)', 6200],['IA (análisis de comprobantes)', 9800],['Comisiones de tiendas', 8900],['Soporte', 12000],['Marketing', 25000]],
+    incidents: [['INC-1042','Escaneo no reconoce tickets térmicos borrosos','Alta','En progreso'],['INC-1039','Recordatorio duplicado en Android 15','Media','Abierta'],['INC-1033','Error al restaurar compra (iOS)','Alta','Resuelta'],['INC-1030','Solicitud de derechos ARCO','Normal','Abierta']],
+    subs: [['u_8f3a…','Premium anual','App Store','Activa','12 nov 2027'],['u_19bc…','Premium mensual','Google Play','Cancela al vencer','4 ene 2027'],['u_c71d…','Premium mensual','Web (Stripe)','Problema de pago','18 dic 2026'],['u_5e20…','Premium anual','Google Play','Activa','2 sep 2027']]};
+})();
+function adminView(){
+  const el = document.getElementById('admin');
+  if (!S.admin) { el.innerHTML = `<div class="lock"><h1>Panel administrativo</h1><p>Acceso restringido a cuentas con el permiso <code>admin</code> (custom claim de Firebase Authentication, otorgado con <code>scripts/grant-admin.mjs</code>). Las reglas de seguridad y las funciones <code>admin*</code> rechazan a cualquier otra cuenta.</p><button class="btn" style="max-width:320px;margin:0 auto" id="adminIn">Entrar como administrador (demo)</button></div>`; document.getElementById('adminIn').onclick = () => { S.admin = true; save(); adminView(); }; return; }
+  const n = AD.users.length - 1, pm = AD.premM[n], pa = AD.premA[n], prem = pm + pa, total = AD.users[n];
+  const mrr = Math.round(pm*99 + pa*899/12), cost = AD.costs.reduce((s,[,v])=>s+v,0);
+  const fmtN = v => v.toLocaleString('es-MX');
+  el.innerHTML = `<h1>${fmtN(total)} usuarios y ${(prem/total*100).toFixed(1)}% de conversión a Premium; ${mrr>=cost?'la operación ya es rentable':'el marketing aún supera el ingreso'}.</h1>
+  <span class="badge">Datos de ejemplo para ilustrar el panel. En producción provienen de la función <code>adminMetrics</code>; los ingresos son estimaciones a precio de lista.</span>
+  <div class="kpis">
+    <div class="kpi"><span>Usuarios registrados</span><b>${fmtN(total)}</b><small>+${fmtN(AD.users[n]-AD.users[n-1])} este mes</small></div>
+    <div class="kpi"><span>Usuarios activos (30 días)</span><b>${fmtN(AD.active30)}</b><small>${(AD.active30/total*100).toFixed(0)}% del total</small></div>
+    <div class="kpi"><span>Suscriptores Premium</span><b>${fmtN(prem)}</b><small>${pm} mensuales · ${pa} anuales</small></div>
+    <div class="kpi"><span>Ingreso mensual estimado</span><b>${money(mrr)}</b><small>Anualizado ${money(mrr*12)}</small></div>
+    <div class="kpi"><span>Cancelaciones (30 días)</span><b>${AD.cancels}</b><small>${(AD.cancels/prem*100).toFixed(1)}% de los suscriptores</small></div>
+    <div class="kpi"><span>Productos registrados</span><b>${fmtN(AD.products)}</b><small>${(AD.products/total).toFixed(1)} por usuario</small></div>
+  </div>
+  <div class="grid2">
+    <div class="panel"><h2>Usuarios registrados por mes</h2><p class="mut" style="margin:0;color:var(--muted);font-size:13px">Acumulado, últimos 6 meses</p><div class="fig" id="growth"></div></div>
+    <div class="panel"><h2>Costos operativos vs. ingreso</h2><p style="margin:0 0 6px;color:var(--muted);font-size:13px">MXN por mes · margen estimado ${money(mrr-cost)}</p>
+      ${[['Ingreso estimado', mrr], ...AD.costs].map(([k,v])=>`<div class="hbar"><span>${k}</span><i style="width:${v/Math.max(mrr,cost)*100}%;${k==='Ingreso estimado'?'background:#1FB57A':''}"></i><span>${money(v)}</span></div>`).join('')}</div>
+  </div>
+  <div class="grid2">
+    <div class="panel"><h2>Gestión de incidencias</h2><div class="scroll"><table class="stack"><thead><tr><th>Folio</th><th>Asunto</th><th>Prioridad</th><th>Estado</th></tr></thead><tbody>${AD.incidents.map((r,i)=>`<tr><td>${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td><td><select data-inc="${i}" aria-label="Estado de ${r[0]}">${['Abierta','En progreso','Resuelta'].map(s=>`<option ${s===r[3]?'selected':''}>${s}</option>`).join('')}</select></td></tr>`).join('')}</tbody></table></div></div>
+    <div class="panel"><h2>Administración de suscripciones</h2><div class="scroll"><table class="stack"><thead><tr><th>Usuario</th><th>Plan</th><th>Canal</th><th>Estado</th><th>Renueva</th></tr></thead><tbody>${AD.subs.map(r=>`<tr>${r.map(c=>`<td>${c}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
+      <p style="font-size:13px;color:var(--muted)">Cortesías y promociones: función <code>adminGrantPlan</code>. Reembolsos y cancelaciones de tienda se gestionan en App Store Connect / Google Play Console.</p></div>
+  </div>
+  <p style="margin-top:18px"><button class="btn ghost sm" style="width:auto;color:var(--ink);border-color:var(--line)" id="adminOut">Salir del panel</button></p>`;
+  document.getElementById('adminOut').onclick = () => { S.admin = false; save(); adminView(); };
+  el.querySelectorAll('select[data-inc]').forEach(s => s.onchange = () => { AD.incidents[s.dataset.inc][3] = s.value; });
+  const g = document.getElementById('growth');
+  const draw = () => { const W = g.clientWidth, H = g.clientHeight || 240, pl = 60, pb = 28, pt = 12, max = 14000;
+    const x = i => pl + i*(W-pl-16)/(AD.users.length-1), y = v => pt + (H-pt-pb)*(1 - v/max);
+    const pts = AD.users.map((v,i)=>`${x(i)},${y(v)}`).join(' ');
+    g.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Usuarios registrados por mes, de ${AD.users[0]} a ${AD.users[n]}">
+      ${[0,5000,10000].map(v=>`<line x1="${pl}" x2="${W-8}" y1="${y(v)}" y2="${y(v)}" stroke="currentColor" opacity=".12"/><text x="${pl-8}" y="${y(v)+4}" text-anchor="end" font-size="12" fill="currentColor" opacity=".6">${W<520?(v/1000)+'k':v.toLocaleString('es-MX')}</text>`).join('')}
+      <polygon points="${x(0)},${y(0)} ${pts} ${x(n)},${y(0)}" fill="#2F6BFF" opacity=".12"/>
+      <polyline points="${pts}" fill="none" stroke="#2F6BFF" stroke-width="3" stroke-linejoin="round"/>
+      ${AD.users.map((v,i)=>`<circle cx="${x(i)}" cy="${y(v)}" r="4" fill="#2F6BFF"/><text x="${x(i)}" y="${H-8}" text-anchor="middle" font-size="12" fill="currentColor" opacity=".6">${AD.months[i]}</text>`).join('')}
+      <text x="${x(n)-6}" y="${y(AD.users[n])-10}" text-anchor="end" font-size="13" font-weight="700" fill="currentColor">${AD.users[n].toLocaleString('es-MX')}</text></svg>`; };
+  draw(); const ro = new ResizeObserver(draw); ro.observe(g);
+}
+
+document.querySelector('.tabs').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (!b) return;
+  document.querySelectorAll('.tabs button').forEach(x=>x.setAttribute('aria-selected', x===b));
+  document.getElementById('tab-app').hidden = b.dataset.tab !== 'app'; document.getElementById('tab-admin').hidden = b.dataset.tab !== 'admin';
+  if (b.dataset.tab === 'admin') adminView(); location.hash = b.dataset.tab === 'admin' ? 'admin' : ''; });
+if (location.hash === '#admin') document.querySelector('[data-tab=admin]').click();
+render();
+}
+</script>
+</body>
+</html>

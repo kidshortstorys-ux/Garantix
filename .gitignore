@@ -1,0 +1,27 @@
+# Flutter / Dart
+app/build/
+app/.dart_tool/
+app/.flutter-plugins*
+app/ios/Pods/
+app/android/.gradle/
+app/android/local.properties
+app/android/app/google-services.json
+app/ios/Runner/GoogleService-Info.plist
+app/lib/firebase_options.dart
+# Node / Functions
+firebase/functions/node_modules/
+firebase/functions/lib/
+firebase/functions/lib-test/
+firebase/.firebaserc
+firebase/*.log
+firebase/functions/.secret.local
+firebase/functions/.env.*
+# Admin
+admin/config.js
+# Varios
+.env
+*.keystore
+*.jks
+key.properties
+service-account*.json
+.DS_Store

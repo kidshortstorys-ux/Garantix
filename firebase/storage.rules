@@ -1,0 +1,14 @@
+rules_version = '2';
+// Comprobantes privados por usuario: users/{uid}/receipts/{archivo}
+service firebase.storage {
+  match /b/{bucket}/o {
+    match /users/{uid}/receipts/{fileName} {
+      allow read, delete: if request.auth != null && request.auth.uid == uid;
+      allow create: if request.auth != null && request.auth.uid == uid
+        && request.resource.size < 10 * 1024 * 1024
+        && request.resource.contentType.matches('image/(jpeg|png|webp|heic)|application/pdf');
+      allow update: if false;
+    }
+    match /{allPaths=**} { allow read, write: if false; }
+  }
+}

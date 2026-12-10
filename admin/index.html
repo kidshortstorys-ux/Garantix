@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>GARANTIX — Panel administrativo</title>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#eef1f8,#070b1a);--ink:light-dark(#0b0f1a,#eef1ff);--mut:light-dark(#5b6584,#97a1c4);--card:light-dark(#fff,#0f1530);--line:light-dark(#dfe4f1,#1c2550)}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Plus Jakarta Sans",system-ui,sans-serif}
+header{display:flex;align-items:center;gap:12px;padding:14px 24px;background:#0A1230;color:#fff;font-weight:800;letter-spacing:.1em}
+header span{margin-left:auto;font-weight:500;letter-spacing:0;font-size:14px}
+main{max-width:1240px;margin:0 auto;padding:24px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px}
+.kpi small{color:var(--mut)}.kpi b{display:block;font-size:26px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(360px,1fr));gap:16px;margin-top:16px}
+table{width:100%;border-collapse:collapse}th,td{padding:8px;border-bottom:1px solid var(--line);text-align:left}th{color:var(--mut);font-size:13px}
+td.n{text-align:right;font-variant-numeric:tabular-nums}
+button,input,select{font:inherit;min-height:40px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:6px 12px}
+button.primary{background:#2F6BFF;color:#fff;border:0;font-weight:700}
+.note{color:var(--mut);font-size:13px}.err{color:#E5484D}
+.center{max-width:420px;margin:60px auto;text-align:center}
+.bars div{display:grid;grid-template-columns:7em 1fr 4em;gap:8px;align-items:center;font-size:13px;margin:4px 0}
+.bars i{display:block;height:10px;border-radius:5px;background:linear-gradient(90deg,#2F6BFF,#7B5CFF)}
+form.inline{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+</style>
+</head>
+<body>
+<header>GARANTIX · Administración <span id="who"></span></header>
+<main id="root"><p class="center">Cargando…</p></main>
+<script type="module">
+// Configuración pública del proyecto web de Firebase (no es secreta).
+// Copia config.example.js a config.js y completa los valores.
+import config from "./config.js";
+import { initializeApp } from "https://www.gstatic.com/firebasejs/12.19.0/firebase-app.js";
+import { getAuth, onAuthStateChanged, signInWithPopup, GoogleAuthProvider, signOut } from "https://www.gstatic.com/firebasejs/12.19.0/firebase-auth.js";
+import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/12.19.0/firebase-functions.js";
+
+const app = initializeApp(config.firebase);
+const auth = getAuth(app);
+const fns = getFunctions(app, config.region || "us-central1");
+const call = (n, d) => httpsCallable(fns, n)(d).then(r => r.data);
+const root = document.getElementById("root");
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const mxn = n => new Intl.NumberFormat("es-MX", { style: "currency", currency: "MXN", maximumFractionDigits: 0 }).format(n || 0);
+const num = n => Number(n || 0).toLocaleString("es-MX");
+
+onAuthStateChanged(auth, async user => {
+  document.getElementById("who").textContent = user?.email ?? "";
+  if (!user) {
+    root.innerHTML = `<div class="center card"><h2>Acceso restringido</h2><p class="note">Solo cuentas con permiso de administrador.</p><button class="primary" id="in">Entrar con Google</button></div>`;
+    document.getElementById("in").onclick = () => signInWithPopup(auth, new GoogleAuthProvider());
+    return;
+  }
+  const token = await user.getIdTokenResult(true);
+  if (token.claims.admin !== true) {
+    root.innerHTML = `<div class="center card"><h2>Sin permisos</h2><p class="note">Tu cuenta no tiene el rol de administrador.</p><button id="out">Cerrar sesión</button></div>`;
+    document.getElementById("out").onclick = () => signOut(auth);
+    return;
+  }
+  load();
+});
+
+async function load() {
+  root.innerHTML = `<p class="center">Cargando métricas…</p>`;
+  let m;
+  try { m = await call("adminMetrics"); } catch (e) { root.innerHTML = `<p class="center err">${esc(e.message)}</p>`; return; }
+  const L = m.live, costs = m.costs || {};
+  const costKeys = ["infraestructura", "ia", "tiendasComisiones", "soporte", "marketing", "otros"];
+  const totalCost = costKeys.reduce((s, k) => s + Number(costs[k] || 0), 0);
+  const hist = m.history || [];
+  const maxU = Math.max(1, ...hist.map(h => h.totalUsers || 0));
+  root.innerHTML = `
+  <div class="kpis">
+    ${[["Usuarios registrados", num(L.totalUsers)], ["Activos (30 días)", num(L.activeUsers30d)], ["Suscriptores Premium", `${num(L.premium)}`, `${num(L.premiumMonthly)} mensuales · ${num(L.premiumAnnual)} anuales`],
+       ["Ingreso mensual estimado", mxn(L.estimatedMrrMxn), `Anual estimado ${mxn(L.estimatedArrMxn)}`], ["Conversión", `${L.conversionRatePct}%`], ["Cancelaciones (30 días)", num(L.cancellations30d)],
+       ["Productos registrados", num(L.products)], ["Incidencias abiertas", num(L.openIncidents)], ["Cuentas eliminadas (30 días)", num(L.accountDeletions30d)]]
+      .map(([k, v, s]) => `<div class="card kpi"><small>${k}</small><b>${v}</b>${s ? `<small>${s}</small>` : ""}</div>`).join("")}
+  </div>
+  <p class="note">Ingresos estimados con precios de lista y suscriptores activos; las cifras contables (netas de comisiones e impuestos) están en RevenueCat y Stripe.</p>
+  <div class="grid">
+    <div class="card"><h3>Crecimiento de usuarios (instantáneas diarias)</h3>
+      <div class="bars">${hist.length ? hist.slice(-30).map(h => `<div><span>${esc(h.date)}</span><i style="width:${(h.totalUsers / maxU) * 100}%"></i><span>${num(h.totalUsers)}</span></div>`).join("") : `<p class="note">Aún no hay instantáneas: la función dailyStats corre cada noche.</p>`}</div></div>
+    <div class="card"><h3>Costos operativos (MXN / mes)</h3>
+      <form class="inline" id="costs">${costKeys.map(k => `<label>${k}<br><input name="${k}" type="number" min="0" step="1" value="${Number(costs[k] || 0)}" style="width:9em"></label>`).join("")}<button class="primary">Guardar</button></form>
+      <p>Total: <b>${mxn(totalCost)}</b> · Margen estimado: <b>${mxn(L.estimatedMrrMxn - totalCost)}</b></p></div>
+    <div class="card"><h3>Gestión de incidencias</h3>
+      <table><thead><tr><th>Asunto</th><th>Fecha</th><th>Estado</th></tr></thead><tbody>
+      ${(m.incidents || []).map(i => `<tr><td>${esc(i.subject)}</td><td>${esc((i.createdAt || "").slice(0, 10))}</td><td><select data-id="${esc(i.id)}">${["open", "in_progress", "resolved"].map(s => `<option value="${s}" ${s === i.status ? "selected" : ""}>${{ open: "Abierta", in_progress: "En progreso", resolved: "Resuelta" }[s]}</option>`).join("")}</select></td></tr>`).join("") || `<tr><td colspan="3" class="note">Sin incidencias.</td></tr>`}
+      </tbody></table></div>
+    <div class="card"><h3>Administración de suscripciones</h3>
+      <p class="note">Otorga Premium de cortesía (días) o revócalo (0). Reembolsos de tienda: App Store Connect / Google Play Console.</p>
+      <form class="inline" id="grant"><input name="uid" placeholder="UID del usuario" required><input name="days" type="number" min="0" max="366" value="30" style="width:6em"><button class="primary">Aplicar</button></form>
+      <p id="grantMsg" class="note"></p></div>
+  </div>`;
+  document.getElementById("costs").onsubmit = async e => { e.preventDefault(); await call("adminUpdateCosts", Object.fromEntries(new FormData(e.target))); load(); };
+  document.getElementById("grant").onsubmit = async e => { e.preventDefault(); const d = Object.fromEntries(new FormData(e.target));
+    try { await call("adminGrantPlan", { uid: d.uid, days: Number(d.days) }); document.getElementById("grantMsg").textContent = "Aplicado."; }
+    catch (err) { document.getElementById("grantMsg").textContent = err.message; } };
+  root.querySelectorAll("select[data-id]").forEach(s => s.onchange = () => call("adminUpdateIncident", { id: s.dataset.id, status: s.value }));
+}
+</script>
+</body>
+</html>

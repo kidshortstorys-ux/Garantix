@@ -1,0 +1,6 @@
+{
+  "projects": { "default": "garantix-prod", "staging": "garantix-staging" },
+  "targets": {
+    "garantix-prod": { "hosting": { "app": ["garantix-app"], "admin": ["garantix-admin"] } }
+  }
+}
