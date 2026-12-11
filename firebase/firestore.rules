@@ -20,17 +20,26 @@ service cloud.firestore {
         && (w.get('months', null) != null || w.source == 'unknown');
     }
 
+    // Plazo de devolución: solo impreso en el comprobante o confirmado por el usuario.
+    function validReturnPolicy(r) {
+      return r == null || (r is map
+        && r.keys().hasOnly(['days', 'source', 'evidenceNote'])
+        && r.days is int && r.days >= 1 && r.days <= 365
+        && r.source in ['receipt', 'userConfirmed']);
+    }
+
     function validProduct() {
       let d = request.resource.data;
       return d.keys().hasOnly(['name', 'brand', 'model', 'serialNumber', 'category', 'price', 'currency',
                                'store', 'purchaseDate', 'warranty', 'receiptPaths', 'notes',
-                               'createdAt', 'updatedAt', 'expiresOn', 'reminded'])
+                               'createdAt', 'updatedAt', 'expiresOn', 'reminded', 'returnPolicy'])
         && d.name is string && d.name.size() > 0 && d.name.size() <= 200
         && d.brand is string && d.brand.size() <= 100
         && d.store is string && d.store.size() <= 150
         && d.price is number && d.price >= 0 && d.price <= 10000000
         && d.purchaseDate is string && d.purchaseDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}.*')
         && validWarranty(d.warranty)
+        && validReturnPolicy(d.get('returnPolicy', null))
         && d.get('receiptPaths', []) is list && d.get('receiptPaths', []).size() <= 10;
     }
 
@@ -42,13 +51,40 @@ service cloud.firestore {
       return !request.resource.data.diff(resource.data).affectedKeys().hasAny(['expiresOn', 'reminded']);
     }
 
+    function validPrefs(p) {
+      return p is map && p.keys().hasOnly(['reminders', 'days'])
+        && (!('reminders' in p) || p.reminders is bool)
+        && (!('days' in p) || (p.days is list && p.days.size() <= 6
+            && p.days.hasOnly([90, 60, 30, 15, 7, 1])));
+    }
+
+    function validConsent(c) {
+      return c is map && c.keys().hasOnly(['version', 'at'])
+        && c.version is string && c.version.size() <= 20 && c.at == request.time;
+    }
+
+    function validClaim() {
+      let d = request.resource.data;
+      return d.productId is string
+        && d.description is string && d.description.size() <= 4000
+        && d.status in ['draft', 'submitted', 'inReview', 'resolved', 'rejected']
+        && d.remedy in ['repair', 'replacement', 'refund']
+        && d.get('evidencePaths', []) is list && d.get('evidencePaths', []).size() <= 20
+        && (d.get('recoveredAmount', null) == null
+            || (d.recoveredAmount is number && d.recoveredAmount >= 0 && d.recoveredAmount <= 10000000))
+        && (d.get('letter', null) == null || (d.letter is string && d.letter.size() <= 20000))
+        && d.get('history', []) is list && d.get('history', []).size() <= 200;
+    }
+
     match /users/{uid} {
       allow read: if isOwner(uid) || isAdmin();
       // El documento lo crea onUserCreated; el cliente solo edita su perfil.
       allow update: if isOwner(uid)
         && request.resource.data.diff(resource.data).affectedKeys()
-             .hasOnly(['displayName', 'notificationPrefs', 'lastActiveAt'])
-        && (!('lastActiveAt' in request.resource.data) || request.resource.data.lastActiveAt == request.time);
+             .hasOnly(['displayName', 'notificationPrefs', 'lastActiveAt', 'consent'])
+        && (!('lastActiveAt' in request.resource.data) || request.resource.data.lastActiveAt == request.time)
+        && validPrefs(request.resource.data.get('notificationPrefs', {}))
+        && (!('consent' in request.resource.data) || validConsent(request.resource.data.consent));
       allow create, delete: if false;
 
       match /products/{productId} {
@@ -60,12 +96,7 @@ service cloud.firestore {
 
       match /claims/{claimId} {
         allow read, delete: if isOwner(uid);
-        allow create, update: if isOwner(uid)
-          && request.resource.data.productId is string
-          && request.resource.data.description is string
-          && request.resource.data.description.size() <= 4000
-          && request.resource.data.status in ['draft', 'submitted', 'inReview', 'resolved', 'rejected']
-          && request.resource.data.remedy in ['repair', 'replacement', 'refund'];
+        allow create, update: if isOwner(uid) && validClaim();
       }
 
       match /notifications/{nid} {

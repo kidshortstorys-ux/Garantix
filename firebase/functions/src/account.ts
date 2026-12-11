@@ -4,6 +4,7 @@ import { getStorage } from "firebase-admin/storage";
 import { HttpsError, onCall } from "firebase-functions/https";
 import * as functionsV1 from "firebase-functions/v1";
 import { db, REGION, requireUid } from "./context";
+import { leaveFamilyOnDelete } from "./family";
 
 /** Crea el perfil al registrarse. El plan inicia en Free. */
 export const onUserCreated = functionsV1.region(REGION).auth.user().onCreate(async (user) => {
@@ -14,7 +15,7 @@ export const onUserCreated = functionsV1.region(REGION).auth.user().onCreate(asy
     lastActiveAt: FieldValue.serverTimestamp(),
     productCount: 0,
     entitlement: { active: false, plan: "free", expiresAt: null, willRenew: false, source: null },
-    notificationPrefs: { reminders: true },
+    notificationPrefs: { reminders: true, days: [90, 30, 7] },
   }, { merge: true });
 });
 
@@ -29,6 +30,7 @@ export const deleteAccount = onCall({ region: REGION, timeoutSeconds: 300 }, asy
   if (Date.now() / 1000 - authTime > 60 * 60 * 24) {
     throw new HttpsError("failed-precondition", "Por seguridad, vuelve a iniciar sesión antes de eliminar tu cuenta.");
   }
+  await leaveFamilyOnDelete(uid);
   await getStorage().bucket().deleteFiles({ prefix: `users/${uid}/` });
   await db.recursiveDelete(db.doc(`users/${uid}`));
   await db.collection("deletions").add({ at: FieldValue.serverTimestamp() }); // métrica anónima

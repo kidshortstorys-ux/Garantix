@@ -2,8 +2,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   addMonths, expiresOn, reminderTargets, todayInMexico, estimatedMrr, conversionRate, PRICES_MXN,
+  planFromProduct, userReminderDays,
 } from "../src/warranty";
-import { revenueCatState, aggregate, type SourceState } from "../src/billing";
+import { revenueCatState, aggregate, ownsFamilyPlan, type SourceState } from "../src/billing";
 import { sanitizeReceipt, type Receipt } from "../src/ai";
 
 test("addMonths respeta fin de mes y años bisiestos", () => {
@@ -19,9 +20,17 @@ test("expiresOn no inventa vencimiento sin duración válida", () => {
   assert.equal(expiresOn("2026-01-10", 12), "2027-01-10");
 });
 
-test("reminderTargets = hoy + 90/30/7", () => {
+test("reminderTargets = hoy + 90/60/30/15/7/1", () => {
   const t = reminderTargets("2026-12-10");
-  assert.deepEqual([...t.entries()], [["2027-03-10", 90], ["2027-01-09", 30], ["2026-12-17", 7]]);
+  assert.deepEqual([...t.entries()], [
+    ["2027-03-10", 90], ["2027-02-08", 60], ["2027-01-09", 30], ["2026-12-25", 15], ["2026-12-17", 7], ["2026-12-11", 1],
+  ]);
+});
+
+test("userReminderDays respeta la elección del usuario", () => {
+  assert.deepEqual(userReminderDays(undefined), [90, 30, 7]);
+  assert.deepEqual(userReminderDays({ reminders: true, days: [1, 60, 999] }), [60, 1]);
+  assert.deepEqual(userReminderDays({ reminders: false, days: [90] }), []);
 });
 
 test("todayInMexico usa la zona de CDMX", () => {
@@ -30,8 +39,12 @@ test("todayInMexico usa la zona de CDMX", () => {
 });
 
 test("precios y métricas de negocio", () => {
-  assert.equal(PRICES_MXN.premiumMonthly * 12 - PRICES_MXN.premiumAnnual, 289);
-  assert.equal(estimatedMrr(10, 12), 990 + 899);
+  assert.equal(PRICES_MXN.premiumMonthly * 12 - PRICES_MXN.premiumAnnual, 189);
+  assert.equal(estimatedMrr(10, 12), 490 + 399);
+  assert.equal(estimatedMrr(0, 0, 2), 158);
+  assert.equal(planFromProduct("garantix_family_monthly"), "family");
+  assert.equal(planFromProduct("garantix_premium_annual"), "premiumAnnual");
+  assert.equal(planFromProduct(undefined), "premiumMonthly");
   assert.equal(conversionRate(5, 200), 2.5);
   assert.equal(conversionRate(0, 0), 0);
 });
@@ -54,6 +67,12 @@ test("aggregate combina fuentes y prioriza anual", () => {
   assert.equal(aggregate({ stripe: m, revenuecat: a }).plan, "premiumAnnual");
   assert.equal(aggregate({ stripe: { ...m, active: false } }).active, false);
   assert.equal(aggregate({}).plan, "free");
+  // Lo que el usuario paga gana sobre ser miembro de una familia.
+  const fam: SourceState = { active: true, plan: "family", expiresAt: null, willRenew: true, familyOwner: "x" };
+  assert.equal(aggregate({ family: fam, revenuecat: m }).source, "revenuecat");
+  assert.equal(aggregate({ family: fam }).source, "family");
+  assert.equal(ownsFamilyPlan(aggregate({ family: fam })), false);
+  assert.equal(ownsFamilyPlan(aggregate({ revenuecat: { ...m, plan: "family" } })), true);
 });
 
 const base: Receipt = {
@@ -65,7 +84,14 @@ const base: Receipt = {
   purchaseDate: { value: "2026-11-28", confidence: 0.9 },
   category: "electronics",
   warranty: { printedOnReceipt: true, months: 12, evidenceText: "GARANTIA 12 MESES" },
+  returnPolicy: { printedOnReceipt: true, days: 30, evidenceText: "CAMBIOS 30 DIAS" },
 };
+
+test("sanitizeReceipt: plazo de devolución solo si está impreso", () => {
+  assert.equal(sanitizeReceipt(base).returnPolicy.days, 30);
+  const r = sanitizeReceipt({ ...base, returnPolicy: { printedOnReceipt: true, days: 30, evidenceText: "" } });
+  assert.deepEqual(r.returnPolicy, { printedOnReceipt: false, days: null, evidenceText: null });
+});
 
 test("sanitizeReceipt conserva garantía con evidencia literal", () => {
   assert.equal(sanitizeReceipt(base).warranty.months, 12);

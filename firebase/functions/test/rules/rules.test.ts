@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 import {
   assertFails, assertSucceeds, initializeTestEnvironment, type RulesTestEnvironment,
 } from "@firebase/rules-unit-testing";
-import { doc, getDoc, setDoc, updateDoc, deleteDoc } from "firebase/firestore";
+import { doc, getDoc, setDoc, updateDoc, deleteDoc, serverTimestamp } from "firebase/firestore";
 import { ref, uploadBytes, getBytes } from "firebase/storage";
 
 let env: RulesTestEnvironment;
@@ -74,6 +74,30 @@ test("garantía sin duración no puede marcarse como verificada", async () => {
   await assertFails(setDoc(doc(ana, "users/ana/products/w"), product({ expiresOn: "2099-01-01" })));
   await assertFails(updateDoc(doc(ana, "users/ana/products/p1"), { reminded: [] }));
   await assertSucceeds(updateDoc(doc(ana, "users/ana/products/p1"), { price: 999 }));
+});
+
+test("plazo de devolución, preferencias de aviso y consentimiento", async () => {
+  const ana = env.authenticatedContext("ana").firestore();
+  await assertSucceeds(setDoc(doc(ana, "users/ana/products/r1"),
+    product({ returnPolicy: { days: 30, source: "receipt", evidenceNote: "CAMBIOS 30 DIAS" } })));
+  await assertFails(setDoc(doc(ana, "users/ana/products/r2"),
+    product({ returnPolicy: { days: 30, source: "unknown", evidenceNote: null } })));
+  await assertFails(setDoc(doc(ana, "users/ana/products/r3"),
+    product({ returnPolicy: { days: 9999, source: "userConfirmed", evidenceNote: null } })));
+  await assertSucceeds(updateDoc(doc(ana, "users/ana"), { notificationPrefs: { reminders: true, days: [90, 15, 1] } }));
+  await assertFails(updateDoc(doc(ana, "users/ana"), { notificationPrefs: { reminders: true, days: [5] } }));
+  await assertSucceeds(updateDoc(doc(ana, "users/ana"), { consent: { version: "2026-12", at: serverTimestamp() } }));
+  await assertFails(updateDoc(doc(ana, "users/ana"), { family: { members: [{ uid: "beto" }] } }));
+});
+
+test("reclamaciones: evidencia y monto recuperado válidos; aislamiento", async () => {
+  const ana = env.authenticatedContext("ana").firestore();
+  const beto = env.authenticatedContext("beto").firestore();
+  const claim = { productId: "p1", description: "No enfría", status: "resolved", remedy: "refund",
+    createdAt: "2026-12-01", history: [], evidencePaths: ["users/ana/receipts/1.jpg"], recoveredAmount: 1200, letter: "x" };
+  await assertSucceeds(setDoc(doc(ana, "users/ana/claims/c1"), claim));
+  await assertFails(setDoc(doc(ana, "users/ana/claims/c2"), { ...claim, recoveredAmount: -5 }));
+  await assertFails(getDoc(doc(beto, "users/ana/claims/c1")));
 });
 
 test("notificaciones: solo marcar como leídas; incidencias y admin cerrados", async () => {

@@ -8,7 +8,7 @@
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "test": "tsc -p tsconfig.test.json && node --test lib-test/test/*.test.js",
-    "test:rules": "firebase emulators:exec --only firestore,storage --project demo-garantix \"node --test lib-test/test/rules/\"",
+    "test:rules": "firebase emulators:exec --only firestore,storage --project demo-garantix \"node --test lib-test/test/rules/*.test.js\"",
     "deploy": "firebase deploy --only functions"
   },
   "dependencies": {

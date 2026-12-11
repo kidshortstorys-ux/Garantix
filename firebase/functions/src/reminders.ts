@@ -3,11 +3,13 @@ import { getMessaging } from "firebase-admin/messaging";
 import { onSchedule } from "firebase-functions/scheduler";
 import { logger } from "firebase-functions";
 import { db, REGION } from "./context";
-import { reminderTargets, todayInMexico } from "./warranty";
+import { reminderTargets, todayInMexico, userReminderDays } from "./warranty";
 
 /**
- * Diario 10:00 (CDMX): busca garantías que vencen en 90, 30 o 7 días,
- * crea la notificación en la app y envía push (FCM). Idempotente por
+ * Diario 10:00 (CDMX): busca garantías que vencen en alguno de los hitos
+ * posibles (90, 60, 30, 15, 7 o 1 días) y avisa solo si el usuario tiene
+ * ese hito activo en `notificationPrefs.days` (por defecto 90/30/7).
+ * Crea la notificación en la app y envía push (FCM). Idempotente por
  * producto+hito mediante el arreglo `reminded`.
  * Escala: la consulta usa un índice de grupo de colecciones sobre
  * `expiresOn` y se procesa por páginas.
@@ -17,6 +19,13 @@ export const warrantyReminders = onSchedule(
   async () => {
     const targets = reminderTargets(todayInMexico());
     let sent = 0;
+    const prefsCache = new Map<string, number[]>();
+    const daysFor = async (uid: string) => {
+      if (!prefsCache.has(uid)) {
+        prefsCache.set(uid, userReminderDays((await db.doc(`users/${uid}`).get()).get("notificationPrefs")));
+      }
+      return prefsCache.get(uid)!;
+    };
     let cursor: FirebaseFirestore.QueryDocumentSnapshot | undefined;
     for (;;) {
       let q = db.collectionGroup("products").where("expiresOn", "in", [...targets.keys()]).orderBy("expiresOn").limit(300);
@@ -28,6 +37,7 @@ export const warrantyReminders = onSchedule(
         const days = targets.get(p.expiresOn)!;
         if ((p.reminded ?? []).includes(days)) continue;
         const uid = doc.ref.parent.parent!.id;
+        if (!(await daysFor(uid)).includes(days)) continue;
         const title = `Tu garantía vence en ${days} días`;
         const body = `${p.name} (${p.brand}). Revisa si necesitas hacerla efectiva.`;
         await db.doc(`users/${uid}/notifications/${doc.id}-${days}`).set({

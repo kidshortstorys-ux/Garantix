@@ -7,6 +7,13 @@ export const db = getFirestore();
 
 export const REGION = process.env.FUNCTIONS_REGION ?? "us-central1";
 
+/**
+ * App Check: actívalo con ENFORCE_APP_CHECK=true en functions/.env SOLO
+ * después de registrar la app en Firebase App Check (Play Integrity, App
+ * Attest y reCAPTCHA para web). Rechaza llamadas que no vengan de tu app.
+ */
+export const ENFORCE_APP_CHECK = process.env.ENFORCE_APP_CHECK === "true";
+
 export function requireUid(req: CallableRequest): string {
   if (!req.auth?.uid) throw new HttpsError("unauthenticated", "Inicia sesión.");
   return req.auth.uid;

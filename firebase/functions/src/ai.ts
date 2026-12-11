@@ -13,7 +13,7 @@ import { defineSecret } from "firebase-functions/params";
 import { HttpsError, onCall } from "firebase-functions/https";
 import { logger } from "firebase-functions";
 import { z } from "zod";
-import { consumeQuota, db, REGION, requirePremium, requireUid } from "./context";
+import { consumeQuota, db, REGION, requirePremium, requireUid, ENFORCE_APP_CHECK } from "./context";
 
 const ANTHROPIC_API_KEY = defineSecret("ANTHROPIC_API_KEY");
 const MODEL = process.env.AI_MODEL ?? "claude-opus-5-5";
@@ -39,19 +39,27 @@ export const ReceiptSchema = z.object({
     months: z.number().int().nullable(),
     evidenceText: z.string().nullable(),
   }),
+  returnPolicy: z.object({
+    printedOnReceipt: z.boolean(),
+    days: z.number().int().nullable(),
+    evidenceText: z.string().nullable(),
+  }),
 });
 export type Receipt = z.infer<typeof ReceiptSchema>;
 
 const SCAN_SYSTEM = `Eres el extractor de comprobantes de Garantix (México).
 Extrae del ticket o factura: producto principal, marca, modelo, precio pagado en MXN (total del artículo, número sin símbolo), establecimiento, fecha de compra (YYYY-MM-DD) y categoría.
 Para cada campo da "confidence" entre 0 y 1; si no aparece o no es legible usa value null y confidence 0. No completes datos con suposiciones.
-Garantía: SOLO si el comprobante contiene texto explícito de garantía (p. ej. "GARANTÍA 12 MESES"), pon printedOnReceipt=true, months con la duración convertida a meses y evidenceText con el texto literal. Si no hay texto explícito, printedOnReceipt=false, months=null, evidenceText=null. Nunca uses conocimiento general sobre marcas o productos para deducir una garantía.`;
+Garantía: SOLO si el comprobante contiene texto explícito de garantía (p. ej. "GARANTÍA 12 MESES"), pon printedOnReceipt=true, months con la duración convertida a meses y evidenceText con el texto literal. Si no hay texto explícito, printedOnReceipt=false, months=null, evidenceText=null. Nunca uses conocimiento general sobre marcas o productos para deducir una garantía.
+Devoluciones: SOLO si el comprobante dice literalmente un plazo para devolver o cambiar (p. ej. "CAMBIOS Y DEVOLUCIONES 30 DÍAS"), pon returnPolicy.printedOnReceipt=true, days con el número de días y evidenceText con el texto literal. Si no está impreso, printedOnReceipt=false, days=null, evidenceText=null. No supongas políticas de la tienda.`;
 
 /** Garantía de servidor: descarta cualquier plazo sin evidencia literal. */
 export function sanitizeReceipt(r: Receipt): Receipt {
   const w = r.warranty;
   const hasEvidence = w.printedOnReceipt && !!w.evidenceText?.trim() && w.months != null &&
     w.months >= 1 && w.months <= 600;
+  const rp = r.returnPolicy;
+  const hasReturn = !!rp?.printedOnReceipt && !!rp.evidenceText?.trim() && rp.days != null && rp.days >= 1 && rp.days <= 365;
   const clamp = (c: number) => Math.max(0, Math.min(1, c));
   return {
     ...r,
@@ -65,6 +73,7 @@ export function sanitizeReceipt(r: Receipt): Receipt {
       confidence: clamp(r.purchaseDate.confidence),
     },
     warranty: hasEvidence ? w : { printedOnReceipt: false, months: null, evidenceText: null },
+    returnPolicy: hasReturn ? rp : { printedOnReceipt: false, days: null, evidenceText: null },
   };
 }
 
@@ -77,7 +86,7 @@ function refusalGuard(stop: string | null) {
 }
 
 export const scanReceipt = onCall(
-  { region: REGION, secrets: [ANTHROPIC_API_KEY], timeoutSeconds: 120, memory: "512MiB", enforceAppCheck: false },
+  { region: REGION, secrets: [ANTHROPIC_API_KEY], timeoutSeconds: 120, memory: "512MiB", enforceAppCheck: ENFORCE_APP_CHECK },
   async (req) => {
     const uid = requireUid(req);
     await requirePremium(uid);
@@ -162,7 +171,7 @@ function textOf(content: Anthropic.Beta.BetaContentBlock[]): string {
 }
 
 export const assistant = onCall(
-  { region: REGION, secrets: [ANTHROPIC_API_KEY], timeoutSeconds: 120 },
+  { region: REGION, secrets: [ANTHROPIC_API_KEY], timeoutSeconds: 120, enforceAppCheck: ENFORCE_APP_CHECK },
   async (req) => {
     const uid = requireUid(req);
     await requirePremium(uid);
@@ -189,7 +198,7 @@ export const assistant = onCall(
 const REMEDIES: Record<string, string> = { repair: "reparación", replacement: "reposición del producto", refund: "devolución del dinero" };
 
 export const draftClaim = onCall(
-  { region: REGION, secrets: [ANTHROPIC_API_KEY], timeoutSeconds: 120 },
+  { region: REGION, secrets: [ANTHROPIC_API_KEY], timeoutSeconds: 120, enforceAppCheck: ENFORCE_APP_CHECK },
   async (req) => {
     const uid = requireUid(req);
     await requirePremium(uid);

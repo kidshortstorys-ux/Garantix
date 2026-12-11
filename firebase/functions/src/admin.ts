@@ -19,20 +19,24 @@ async function count(q: FirebaseFirestore.Query): Promise<number> {
 export async function liveMetrics() {
   const users = db.collection("users");
   const since30 = Timestamp.fromMillis(Date.now() - 30 * 864e5);
-  const [total, active30, premium, monthly, annual, products, cancels30, openIncidents, deletions30] = await Promise.all([
+  const [total, active30, premium, monthly, annual, familyAll, familyMembers, products, cancels30, openIncidents, deletions30] = await Promise.all([
     count(users),
     count(users.where("lastActiveAt", ">=", since30)),
     count(users.where("entitlement.active", "==", true)),
     count(users.where("entitlement.active", "==", true).where("entitlement.plan", "==", "premiumMonthly")),
     count(users.where("entitlement.active", "==", true).where("entitlement.plan", "==", "premiumAnnual")),
+    count(users.where("entitlement.active", "==", true).where("entitlement.plan", "==", "family")),
+    // Miembros invitados (no pagan): su fuente es "family".
+    count(users.where("entitlement.active", "==", true).where("entitlement.source", "==", "family")),
     count(db.collectionGroup("products")),
     count(db.collection("subscriptionEvents").where("type", "in", ["CANCELLATION", "customer.subscription.deleted"]).where("at", ">=", since30)),
     count(db.collection("incidents").where("status", "in", ["open", "in_progress"])),
     count(db.collection("deletions").where("at", ">=", since30)),
   ]);
-  const mrr = estimatedMrr(monthly, annual);
+  const family = familyAll - familyMembers; // titulares que pagan
+  const mrr = estimatedMrr(monthly, annual, family);
   return {
-    totalUsers: total, activeUsers30d: active30, premium, premiumMonthly: monthly, premiumAnnual: annual,
+    totalUsers: total, activeUsers30d: active30, premium, premiumMonthly: monthly, premiumAnnual: annual, familyOwners: family, familyMembers,
     products, cancellations30d: cancels30, openIncidents, accountDeletions30d: deletions30,
     conversionRatePct: conversionRate(premium, total),
     estimatedMrrMxn: mrr, estimatedArrMxn: mrr * 12,
