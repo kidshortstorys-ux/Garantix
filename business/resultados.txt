@@ -1,0 +1,19 @@
+ARPU bruto 47.27 | ARPU neto 34.64 | neto 49 mensual 35.91
+
+== Conservador: CAC por suscriptor 754 | LTV 307 | LTV/CAC 0.4 | primer mes EBITDA>0: None | caja mínima -6,167,654
+ m12: descargas acum 13,948 subs 135 MRR bruto 6,398 neto 4,688 | año: ingreso neto 33,124 costos 1,228,584 EBITDA -1,195,459 ISR 0 | caja acum -1,195,459
+ m24: descargas acum 37,812 subs 276 MRR bruto 13,068 neto 9,576 | año: ingreso neto 88,360 costos 1,364,722 EBITDA -1,276,363 ISR 0 | caja acum -2,471,822
+ m36: descargas acum 69,000 subs 387 MRR bruto 18,292 neto 13,404 | año: ingreso neto 141,364 costos 1,392,082 EBITDA -1,250,717 ISR 0 | caja acum -3,722,539
+ m60: descargas acum 149,700 subs 574 MRR bruto 27,123 neto 19,874 | año: ingreso neto 219,426 costos 1,432,783 EBITDA -1,213,357 ISR 0 | caja acum -6,167,654
+
+== Intermedio: CAC por suscriptor 168 | LTV 395 | LTV/CAC 2.3 | primer mes EBITDA>0: None | caja mínima -4,499,050
+ m12: descargas acum 28,039 subs 603 MRR bruto 28,502 neto 20,885 | año: ingreso neto 138,795 costos 1,377,459 EBITDA -1,238,664 ISR 0 | caja acum -1,238,664
+ m24: descargas acum 79,126 subs 1,365 MRR bruto 64,543 neto 47,295 | año: ingreso neto 407,583 costos 1,487,470 EBITDA -1,079,888 ISR 0 | caja acum -2,318,552
+ m36: descargas acum 160,674 subs 2,301 MRR bruto 108,787 neto 79,715 | año: ingreso neto 779,958 costos 1,639,962 EBITDA -860,004 ISR 0 | caja acum -3,178,555
+ m60: descargas acum 438,688 subs 4,907 MRR bruto 231,978 neto 169,984 | año: ingreso neto 1,735,382 costos 2,340,212 EBITDA -604,830 ISR 0 | caja acum -4,499,050
+
+== Optimista: CAC por suscriptor 124 | LTV 553 | LTV/CAC 4.4 | primer mes EBITDA>0: 51 | caja mínima -3,414,587
+ m12: descargas acum 48,440 subs 1,926 MRR bruto 91,043 neto 66,713 | año: ingreso neto 410,483 costos 1,474,238 EBITDA -1,063,755 ISR 0 | caja acum -1,063,755
+ m24: descargas acum 175,673 subs 6,192 MRR bruto 292,740 neto 214,508 | año: ingreso neto 1,599,373 costos 2,144,922 EBITDA -545,549 ISR 0 | caja acum -1,609,304
+ m36: descargas acum 451,673 subs 14,196 MRR bruto 671,132 neto 491,778 | año: ingreso neto 4,292,859 costos 4,984,409 EBITDA -691,551 ISR 0 | caja acum -2,300,855
+ m60: descargas acum 1,542,077 subs 38,583 MRR bruto 1,824,014 neto 1,336,562 | año: ingreso neto 13,450,632 costos 12,146,369 EBITDA 1,304,264 ISR 0 | caja acum -2,084,569
