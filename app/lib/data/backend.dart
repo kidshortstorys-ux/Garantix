@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 
+import '../domain/assistant.dart';
 import '../domain/models.dart';
 
 /// Contratos de infraestructura. La UI solo conoce estas interfaces;
@@ -93,7 +94,14 @@ abstract class AiGateway {
   /// `true` si hay backend de IA configurado (Cloud Functions + clave).
   bool get isConfigured;
   Future<ScanResult> scanReceipt(String receiptPath);
-  Future<String> ask(String question, {String? productId});
+
+  /// Pregunta al asistente con IA. [history] son los mensajes anteriores de
+  /// la conversación, para que entienda preguntas de seguimiento.
+  Future<AssistantReply> ask(
+    String question, {
+    String? productId,
+    List<ChatTurn> history = const [],
+  });
   Future<String> draftClaim(
     String productId,
     String problem,

@@ -134,4 +134,31 @@ void main() {
     expect(s.productById('p4')!.returnPolicy?.days, 30);
     expect(find.textContaining('para devolver'), findsOneWidget);
   });
+
+  testWidgets('asistente: botones, seguimiento y nueva conversación', (
+    t,
+  ) async {
+    await open(t, '/assistant');
+    Future<void> center(Finder f) async {
+      await Scrollable.ensureVisible(t.element(f), alignment: 0.5);
+      await t.pump();
+    }
+
+    expect(find.byType(ActionChip), findsNWidgets(9));
+    final chip = find.text('Perdí mi ticket, ¿todavía tengo garantía?');
+    await center(chip);
+    await t.tap(chip);
+    await settle(t);
+    expect(find.textContaining('Si perdiste el ticket'), findsOneWidget);
+    // Botones de seguimiento después de la respuesta.
+    expect(find.byType(ActionChip), findsNWidgets(3));
+    await center(find.byType(ActionChip).first);
+    await t.tap(find.byType(ActionChip).first);
+    await settle(t);
+    expect(find.textContaining('Toca "Escanear un ticket"'), findsOneWidget);
+    await t.tap(find.byTooltip('Nueva conversación'));
+    await settle(t);
+    expect(find.byType(ActionChip), findsNWidgets(9));
+    expect(t.takeException(), isNull);
+  });
 }

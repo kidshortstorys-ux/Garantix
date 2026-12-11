@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:typed_data';
 
+import '../domain/assistant.dart';
 import '../domain/consumer_rights.dart';
 import '../domain/models.dart';
 import 'backend.dart';
@@ -281,8 +282,12 @@ class DemoAi implements AiGateway {
       );
 
   @override
-  Future<String> ask(String question, {String? productId}) async =>
-      localAnswer(question, store.products.values.toList());
+  Future<AssistantReply> ask(
+    String question, {
+    String? productId,
+    List<ChatTurn> history = const [],
+  }) async =>
+      localReply(question, store.products.values.toList(), history: history);
 
   @override
   Future<String> draftClaim(

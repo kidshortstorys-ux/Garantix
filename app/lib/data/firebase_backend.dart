@@ -6,6 +6,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_storage/firebase_storage.dart';
 
 import '../app/config.dart';
+import '../domain/assistant.dart';
 import '../domain/models.dart';
 import 'backend.dart';
 import 'demo_backend.dart' show AuthFailure;
@@ -289,15 +290,30 @@ class FunctionsAiGateway implements AiGateway {
   }
 
   @override
-  Future<String> ask(String question, {String? productId}) async {
+  Future<AssistantReply> ask(
+    String question, {
+    String? productId,
+    List<ChatTurn> history = const [],
+  }) async {
     try {
       final r = await _functions
           .httpsCallable('assistant')
           .call<Map<String, dynamic>>({
             'question': question,
             'productId': productId,
+            'history': [
+              for (final h in history.reversed.take(10).toList().reversed)
+                {'role': h.fromUser ? 'user' : 'assistant', 'text': h.text},
+            ],
           });
-      return r.data['answer'] as String? ?? '';
+      final data = r.data;
+      return AssistantReply(
+        data['answer'] as String? ?? '',
+        suggestions: [
+          for (final x in (data['suggestions'] as List? ?? const []))
+            if (x is String && x.trim().isNotEmpty) x.trim(),
+        ].take(3).toList(),
+      );
     } on FirebaseFunctionsException catch (e) {
       throw AiUnavailable(e.message ?? 'El asistente no está disponible.');
     }

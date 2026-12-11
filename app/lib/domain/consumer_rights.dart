@@ -6,6 +6,7 @@ library;
 
 import 'package:intl/intl.dart';
 
+import 'assistant.dart';
 import 'models.dart';
 import 'warranty_logic.dart';
 
@@ -67,54 +68,10 @@ const consumerRights = <RightsArticle>[
   ),
 ];
 
-/// Respuesta de la base de conocimiento local (sin IA). Se usa en modo demo
-/// o cuando el asistente de IA no está disponible. Nunca inventa plazos:
-/// solo cita la ley o los datos registrados por el usuario.
-String localAnswer(String question, List<Product> products) {
-  final q = normalize(question);
-  final buf = StringBuffer();
-
-  final mentioned = products.where(
-    (p) =>
-        q.contains(normalize(p.name)) ||
-        (p.brand.isNotEmpty && q.contains(normalize(p.brand))),
-  );
-  for (final p in mentioned.take(2)) {
-    final d = daysLeft(p);
-    if (d == null) {
-      buf.writeln(
-        '• ${p.name}: no tengo una duración de garantía verificable. '
-        'Revisa tu póliza o el comprobante y confírmala en el detalle del producto.',
-      );
-    } else if (d < 0) {
-      buf.writeln(
-        '• ${p.name}: la garantía registrada venció hace ${-d} días '
-        '(${p.warranty.source.label}).',
-      );
-    } else {
-      buf.writeln(
-        '• ${p.name}: quedan $d días de garantía, vence el '
-        '${DateFormat('d MMM y', 'es').format(expiryDate(p)!)} '
-        '(${p.warranty.source.label}).',
-      );
-    }
-  }
-
-  final hits = consumerRights
-      .where((a) => a.keywords.any((k) => q.contains(k)))
-      .toList();
-  for (final a in hits.take(2)) {
-    buf.writeln('\n${a.title}\n${a.body}');
-  }
-
-  if (buf.isEmpty) {
-    return 'Puedo ayudarte con plazos de garantía, qué hacer si tu producto '
-        'falla, bonificaciones y cómo acudir a Profeco. También puedo decirte '
-        'cuántos días le quedan a la garantía de un producto si mencionas su nombre.';
-  }
-  buf.writeln('\nInformación general, no asesoría legal. Fuente: LFPC.');
-  return buf.toString().trim();
-}
+/// Respuesta de texto de la base de conocimiento local (sin IA).
+/// Ver [localReply] para la versión con sugerencias e historial.
+String localAnswer(String question, List<Product> products) =>
+    localReply(question, products).text;
 
 /// Plantilla de solicitud de reclamación (determinista, sin IA).
 String claimLetter({
