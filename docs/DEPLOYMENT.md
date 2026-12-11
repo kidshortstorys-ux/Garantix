@@ -81,13 +81,13 @@ Para mayor protección del panel admin, colócalo detrás de Identity-Aware Prox
 **RevenueCat**
 1. Crea el proyecto y las apps iOS/Android; copia las claves públicas del SDK (`appl_…`, `goog_…`) a los `--dart-define`.
 2. Entitlement `premium`; productos `garantix_premium_monthly` ($49 MXN/mes), `garantix_premium_annual` ($399 MXN/año) y `garantix_family_monthly` ($79 MXN/mes, plan Familiar); Offering *default* con los tres paquetes, todos ligados al entitlement `premium`.
-   - **Prueba gratis de 14 días**: se configura en cada tienda como *oferta introductoria / free trial* de 2 semanas en los tres productos. Las tiendas solo la dan la primera vez. La app la anuncia; no la simula.
+   - **Prueba gratis de 7 días**: se configura en cada tienda como *oferta introductoria / free trial* de 1 semana en los tres productos. Las tiendas solo la dan la primera vez. La app la anuncia; no la simula.
    - **Plan Familiar**: el titular compra `garantix_family_monthly`; desde *Perfil → Mi familia* agrega hasta 4 correos de personas que ya tengan cuenta. Las funciones `familyAddMember` / `familyRemoveMember` les dan Premium mientras el titular pague (fuente `family` en `users/{uid}.billing`). No se comparten datos entre cuentas. No actives el *Family Sharing* propio de Apple para este producto, para no duplicar el beneficio.
 3. Webhook: `https://<región>-<proyecto>.cloudfunctions.net/revenuecatWebhook`, cabecera `Authorization: Bearer <REVENUECAT_WEBHOOK_AUTH>`.
 
 **App Store Connect / Google Play Console**: crea un grupo de suscripciones con ambos productos, precio en MXN y textos de renovación automática. RevenueCat necesita la clave In-App Purchase (App Store) y la cuenta de servicio de Google Play.
 
-**Stripe (solo web)**: productos y precios recurrentes en MXN (mensual, anual y familiar; la prueba de 14 días la agrega `createCheckoutSession` solo la primera vez); webhook a `stripeWebhook` con los eventos `customer.subscription.created/updated/deleted`. No enlaces a Stripe desde la app móvil.
+**Stripe (solo web)**: productos y precios recurrentes en MXN (mensual, anual y familiar; la prueba de 7 días la agrega `createCheckoutSession` solo la primera vez); webhook a `stripeWebhook` con los eventos `customer.subscription.created/updated/deleted`. No enlaces a Stripe desde la app móvil.
 
 ## 6. Copias de seguridad
 

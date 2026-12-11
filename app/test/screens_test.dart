@@ -36,7 +36,7 @@ void main() {
   testWidgets('planes con precios nuevos y prueba gratis', (t) async {
     await open(t, '/plans');
     final sc = find.byType(Scrollable).first;
-    expect(find.text('Prueba 14 días gratis'), findsOneWidget);
+    expect(find.text('Prueba 7 días gratis'), findsOneWidget);
     for (final price in [
       r'$49 MXN / mes',
       r'$399 MXN / año',
@@ -50,11 +50,11 @@ void main() {
       findsOneWidget,
     );
     await t.scrollUntilVisible(
-      find.text('Probar 14 días gratis'),
+      find.text('Probar 7 días gratis'),
       250,
       scrollable: sc,
     );
-    expect(find.text('Probar 14 días gratis'), findsOneWidget);
+    expect(find.text('Probar 7 días gratis'), findsOneWidget);
   });
 
   testWidgets('configuración: elegir días de aviso', (t) async {

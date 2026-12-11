@@ -419,7 +419,7 @@ enum Plan {
 }
 
 /// Días de prueba gratuita anunciados (configurados en las tiendas).
-const trialDays = 14;
+const trialDays = 7;
 
 class FamilyMember {
   const FamilyMember(this.uid, this.email);

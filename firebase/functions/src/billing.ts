@@ -157,14 +157,14 @@ export const createCheckoutSession = onCall(
       plan as Exclude<Plan, "free">
     ].value();
     if (!price) throw new HttpsError("failed-precondition", "Precio de Stripe no configurado.");
-    // Prueba gratuita de 14 días solo la primera vez que el usuario se suscribe.
+    // Prueba gratuita de 7 días solo la primera vez que el usuario se suscribe.
     const hadSubscription = (await db.doc(`users/${uid}`).get()).get("billing.stripe") != null;
     const session = await stripe().checkout.sessions.create({
       mode: "subscription",
       line_items: [{ price, quantity: 1 }],
       client_reference_id: uid,
       customer_email: req.auth?.token?.email,
-      subscription_data: { metadata: { uid, plan }, ...(hadSubscription ? {} : { trial_period_days: 14 }) },
+      subscription_data: { metadata: { uid, plan }, ...(hadSubscription ? {} : { trial_period_days: 7 }) },
       success_url: `${WEB_APP_URL.value()}/suscripcion?ok=1`,
       cancel_url: `${WEB_APP_URL.value()}/planes`,
       locale: "es",

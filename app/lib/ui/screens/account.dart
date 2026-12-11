@@ -687,7 +687,7 @@ class HelpScreen extends StatelessWidget {
     (
       '¿Cuánto cuesta Premium?',
       '\$49 MXN al mes o \$399 MXN al año. El plan Familiar cuesta \$79 MXN al mes para 5 personas. '
-          'La primera vez tienes 14 días gratis.',
+          'La primera vez tienes 7 días gratis.',
     ),
     (
       '¿En el plan Familiar los demás ven mis tickets?',
