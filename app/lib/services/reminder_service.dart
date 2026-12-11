@@ -6,8 +6,9 @@ import 'package:timezone/timezone.dart' as tz;
 import '../domain/models.dart';
 import '../domain/warranty_logic.dart';
 
-/// Recordatorios LOCALES 90/30/7 días antes del vencimiento. Funcionan sin
-/// conexión y en el plan Free. Los push (FCM) los envía el servidor con la
+/// Recordatorios LOCALES en los días que elija el usuario (90, 60, 30, 15, 7
+/// o 1 antes del vencimiento) y aviso del fin del plazo de devolución.
+/// Funcionan sin conexión y en el plan Free. Los push (FCM) los envía el servidor con la
 /// función programada `warrantyReminders` para usuarios con nube activa.
 class ReminderService {
   final _plugin = FlutterLocalNotificationsPlugin();
@@ -32,13 +33,52 @@ class ReminderService {
   }
 
   /// Reprograma todos los recordatorios. Id estable por producto+hito.
-  Future<void> sync(List<Product> products, {bool enabled = true}) async {
+  Future<void> sync(
+    List<Product> products, {
+    bool enabled = true,
+    Iterable<int> milestones = defaultReminderMilestones,
+  }) async {
     if (!supported) return;
     await init();
     await _plugin.cancelAll();
     if (!enabled) return;
     for (final p in products) {
-      for (final r in upcomingReminders(p)) {
+      // Devolución: aviso 2 días antes del último día (o el mismo día si
+      // el plazo es muy corto).
+      final rd = returnDeadline(p);
+      if (rd != null) {
+        final now = tz.TZDateTime.now(tz.local);
+        var at = tz.TZDateTime(
+          tz.local,
+          rd.year,
+          rd.month,
+          rd.day,
+          10,
+        ).subtract(const Duration(days: 2));
+        if (at.isBefore(now)) {
+          at = tz.TZDateTime(tz.local, rd.year, rd.month, rd.day, 9);
+        }
+        if (!at.isBefore(now)) {
+          await _plugin.zonedSchedule(
+            id: (p.id.hashCode ^ 0x5245) & 0x7fffffff,
+            scheduledDate: at,
+            title: 'Se acaba el plazo para devolver',
+            body:
+                '${p.name}: último día ${rd.day}/${rd.month}. Si no te convenció, aún puedes devolverlo.',
+            notificationDetails: const NotificationDetails(
+              android: AndroidNotificationDetails(
+                'returns',
+                'Plazos de devolución',
+                importance: Importance.high,
+              ),
+              iOS: DarwinNotificationDetails(),
+            ),
+            androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+            payload: p.id,
+          );
+        }
+      }
+      for (final r in upcomingReminders(p, milestones: milestones)) {
         final at = tz.TZDateTime(tz.local, r.at.year, r.at.month, r.at.day, 10);
         if (at.isBefore(tz.TZDateTime.now(tz.local))) continue;
         await _plugin.zonedSchedule(

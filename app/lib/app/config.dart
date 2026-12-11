@@ -34,6 +34,17 @@ class AppConfig {
   );
   static const webAuthDomain = String.fromEnvironment('FIREBASE_AUTH_DOMAIN');
 
+  /// App Check (protege Cloud Functions de llamadas que no vienen de la
+  /// app). Actívalo solo tras registrar la app en Firebase › App Check.
+  static const enableAppCheck = bool.fromEnvironment('ENABLE_APP_CHECK');
+
+  /// Clave PÚBLICA de reCAPTCHA v3 para App Check en la versión web.
+  static const recaptchaSiteKey = String.fromEnvironment('RECAPTCHA_SITE_KEY');
+
+  /// Reporte de fallos con Firebase Crashlytics (solo iOS/Android). No
+  /// envía datos personales: solo trazas técnicas del error.
+  static const enableCrashlytics = bool.fromEnvironment('ENABLE_CRASHLYTICS');
+
   /// Entitlement configurado en RevenueCat.
   static const premiumEntitlement = 'premium';
 

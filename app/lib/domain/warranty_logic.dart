@@ -5,8 +5,22 @@ library;
 
 import 'models.dart';
 
-/// Días antes del vencimiento en que se envían recordatorios.
-const reminderMilestones = [90, 30, 7];
+/// Hitos de aviso que el usuario puede elegir (días antes del vencimiento).
+const allReminderMilestones = [90, 60, 30, 15, 7, 1];
+
+/// Hitos activados por defecto.
+const defaultReminderMilestones = [90, 30, 7];
+
+/// Compatibilidad: hitos por defecto.
+const reminderMilestones = defaultReminderMilestones;
+
+/// Texto amigable para una lista de hitos: "90, 30 y 7 días".
+String milestonesLabel(Iterable<int> days) {
+  final l = [...days]..sort((a, b) => b.compareTo(a));
+  if (l.isEmpty) return 'Sin avisos';
+  if (l.length == 1) return l.first == 1 ? '1 día' : '${l.first} días';
+  return '${l.take(l.length - 1).join(', ')} y ${l.last} ${l.last == 1 ? 'día' : 'días'}';
+}
 
 /// Límite de productos del plan gratuito.
 const freePlanProductLimit = 5;
@@ -59,23 +73,66 @@ double consumedFraction(Product p, {DateTime? now}) {
   return (used / total).clamp(0, 1).toDouble();
 }
 
-/// Hito de recordatorio que corresponde hoy (90, 30 o 7), si aplica.
-int? reminderDue(Product p, {DateTime? now}) {
+/// Hito de recordatorio que corresponde hoy, si aplica.
+int? reminderDue(
+  Product p, {
+  DateTime? now,
+  Iterable<int> milestones = defaultReminderMilestones,
+}) {
   final d = daysLeft(p, now: now);
   if (d == null) return null;
-  return reminderMilestones.contains(d) ? d : null;
+  return milestones.contains(d) ? d : null;
 }
 
 /// Fechas en que deben dispararse los recordatorios locales futuros.
-List<({int days, DateTime at})> upcomingReminders(Product p, {DateTime? now}) {
+List<({int days, DateTime at})> upcomingReminders(
+  Product p, {
+  DateTime? now,
+  Iterable<int> milestones = defaultReminderMilestones,
+}) {
   final exp = expiryDate(p);
   if (exp == null) return const [];
   final today = _dateOnly(now ?? DateTime.now());
+  final sorted = [...milestones]..sort((a, b) => b.compareTo(a));
   return [
-    for (final m in reminderMilestones)
+    for (final m in sorted)
       if (!exp.subtract(Duration(days: m)).isBefore(today))
         (days: m, at: exp.subtract(Duration(days: m))),
   ];
+}
+
+/// Último día para devolver o cambiar en tienda; `null` si no hay plazo
+/// impreso o confirmado por el usuario.
+DateTime? returnDeadline(Product p) {
+  final r = p.returnPolicy;
+  if (r == null) return null;
+  return _dateOnly(p.purchaseDate).add(Duration(days: r.days));
+}
+
+/// Días que quedan para devolver (negativo si ya pasó).
+int? returnDaysLeft(Product p, {DateTime? now}) {
+  final d = returnDeadline(p);
+  if (d == null) return null;
+  return _dateOnly(d).difference(_dateOnly(now ?? DateTime.now())).inDays;
+}
+
+/// Productos cuyo plazo de devolución sigue abierto y vence en [withinDays].
+List<Product> returnsClosingSoon(
+  Iterable<Product> products, {
+  DateTime? now,
+  int withinDays = 7,
+}) {
+  final l = [
+    for (final p in products)
+      if ((returnDaysLeft(p, now: now) ?? -1) case final d
+          when d >= 0 && d <= withinDays)
+        p,
+  ];
+  l.sort(
+    (a, b) =>
+        returnDaysLeft(a, now: now)!.compareTo(returnDaysLeft(b, now: now)!),
+  );
+  return l;
 }
 
 bool canAddProduct(Plan plan, int currentCount) =>
@@ -84,6 +141,65 @@ bool canAddProduct(Plan plan, int currentCount) =>
 /// Ahorro anual del plan anual frente a 12 meses del mensual.
 int annualSavingsMxn() =>
     Plan.premiumMonthly.priceMxn * 12 - Plan.premiumAnnual.priceMxn;
+
+/// Panel financiero. Distingue lo CONFIRMADO (dinero que el usuario dice
+/// haber recuperado) de lo POTENCIAL (valor aún cubierto por garantía), que
+/// no es un ahorro real hasta que se haga efectiva una reclamación.
+class FinanceSummary {
+  const FinanceSummary({
+    required this.totalSpent,
+    required this.recoveredConfirmed,
+    required this.coveredValue,
+    required this.inClaimValue,
+    required this.byCategory,
+    required this.resolvedClaims,
+  });
+
+  final double totalSpent;
+  final double recoveredConfirmed;
+  final double coveredValue;
+  final double inClaimValue;
+  final Map<ProductCategory, double> byCategory;
+  final int resolvedClaims;
+
+  factory FinanceSummary.of(
+    List<Product> products,
+    List<Claim> claims, {
+    DateTime? now,
+  }) {
+    final byCat = <ProductCategory, double>{};
+    var spent = 0.0, covered = 0.0, inClaim = 0.0, recovered = 0.0;
+    var resolved = 0;
+    final byId = {for (final p in products) p.id: p};
+    for (final p in products) {
+      spent += p.price;
+      byCat[p.category] = (byCat[p.category] ?? 0) + p.price;
+      final st = statusOf(p, now: now);
+      if (st == WarrantyStatus.active || st == WarrantyStatus.expiringSoon) {
+        covered += p.price;
+      }
+    }
+    for (final c in claims) {
+      if (c.status == ClaimStatus.resolved) {
+        resolved++;
+        recovered += c.recoveredAmount ?? 0;
+      } else if (!c.isClosed) {
+        inClaim += byId[c.productId]?.price ?? 0;
+      }
+    }
+    final sorted = Map.fromEntries(
+      byCat.entries.toList()..sort((a, b) => b.value.compareTo(a.value)),
+    );
+    return FinanceSummary(
+      totalSpent: spent,
+      recoveredConfirmed: recovered,
+      coveredValue: covered,
+      inClaimValue: inClaim,
+      byCategory: sorted,
+      resolvedClaims: resolved,
+    );
+  }
+}
 
 class PortfolioSummary {
   const PortfolioSummary({

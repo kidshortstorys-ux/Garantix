@@ -101,6 +101,13 @@ class _ScannerScreenState extends State<ScannerScreen>
         evidenceNote: r?.warrantyEvidence,
       ),
       receiptPaths: [?_path],
+      returnPolicy: r?.returnDays != null
+          ? ReturnPolicy(
+              days: r!.returnDays!,
+              source: WarrantySource.receipt,
+              evidenceNote: r.returnEvidence,
+            )
+          : null,
     );
     context.push('/product-form', extra: p);
   }

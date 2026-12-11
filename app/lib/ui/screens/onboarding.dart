@@ -323,7 +323,7 @@ class _TutorialScreenState extends State<TutorialScreen> {
     (
       Icons.notifications_active_rounded,
       'Avisos a tiempo',
-      'Te recordamos 90, 30 y 7 días antes de que venza cada garantía.',
+      'Te avisamos antes de que venza cada garantía (tú eliges cuándo: de 90 días a 1 día antes) y antes de que se acabe el plazo para devolver.',
     ),
     (
       Icons.gavel_rounded,

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:material_ui/material_ui.dart';
 
@@ -7,6 +8,20 @@ import '../domain/models.dart';
 import '../domain/warranty_logic.dart';
 import '../domain/warranty_logic.dart' as wl show canAddProduct;
 import '../services/reminder_service.dart';
+
+/// Versión vigente del aviso de privacidad/términos. Si cambia, se vuelve a
+/// pedir el consentimiento.
+const consentVersionCurrent = '2026-12';
+
+/// Lee los hitos guardados; ignora valores no permitidos.
+List<int> parseReminderDays(List<String>? raw) {
+  if (raw == null) return [...defaultReminderMilestones];
+  final set = {for (final r in raw) int.tryParse(r)};
+  return [
+    for (final d in allReminderMilestones)
+      if (set.contains(d)) d,
+  ];
+}
 
 /// Estado global de la app. Escucha los gateways y expone datos listos
 /// para la UI. Se inyecta con [AppScope].
@@ -41,6 +56,8 @@ class AppState extends ChangeNotifier {
   ThemeMode themeMode = ThemeMode.system;
   bool onboardingDone = false;
   bool remindersEnabled = true;
+  List<int> reminderDays = [...defaultReminderMilestones];
+  String? consentVersion;
   bool biometricLock = false;
   Plan? _planOverride;
 
@@ -49,6 +66,8 @@ class AppState extends ChangeNotifier {
 
   Plan get plan => _planOverride ?? user?.plan ?? Plan.free;
   PortfolioSummary get summary => PortfolioSummary.of(products);
+  FinanceSummary get finance => FinanceSummary.of(products, claims);
+  bool get hasConsent => consentVersion == consentVersionCurrent;
   int get unreadCount => notifications.where((n) => !n.read).length;
   bool get canAddProduct => wl.canAddProduct(plan, products.length);
 
@@ -83,7 +102,7 @@ class AppState extends ChangeNotifier {
         ..add(
           data.watchProducts(u.uid).listen((v) {
             products = v;
-            reminders?.sync(v, enabled: remindersEnabled);
+            _syncLocalReminders();
             notifyListeners();
           }),
         )
@@ -99,6 +118,11 @@ class AppState extends ChangeNotifier {
             notifyListeners();
           }),
         );
+      // Mantiene al servidor al tanto de las preferencias del dispositivo.
+      _pushPrefs();
+      if (hasConsent) {
+        unawaited(data.saveConsent(u.uid, consentVersion!).catchError((_) {}));
+      }
       final b = await billingFactory?.call(u.uid);
       if (b != null) billing = b;
     }
@@ -145,11 +169,90 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  void _syncLocalReminders() => reminders?.sync(
+    products,
+    enabled: remindersEnabled,
+    milestones: reminderDays,
+  );
+
+  void _pushPrefs() {
+    final u = user;
+    if (u == null) return;
+    unawaited(
+      data
+          .saveNotificationPrefs(u.uid, remindersEnabled, reminderDays)
+          .catchError((_) {}),
+    );
+  }
+
   void setReminders(bool v) {
     remindersEnabled = v;
-    reminders?.sync(products, enabled: v);
+    _syncLocalReminders();
+    _pushPrefs();
     notifyListeners();
   }
+
+  /// Activa o desactiva un hito (90, 60, 30, 15, 7 o 1 días).
+  void setReminderDay(int day, bool on) {
+    if (!allReminderMilestones.contains(day)) return;
+    final set = {...reminderDays};
+    on ? set.add(day) : set.remove(day);
+    reminderDays = [
+      for (final d in allReminderMilestones)
+        if (set.contains(d)) d,
+    ];
+    _syncLocalReminders();
+    _pushPrefs();
+    notifyListeners();
+  }
+
+  void acceptConsent() {
+    consentVersion = consentVersionCurrent;
+    final u = user;
+    if (u != null) {
+      unawaited(
+        data.saveConsent(u.uid, consentVersionCurrent).catchError((_) {}),
+      );
+    }
+    notifyListeners();
+  }
+
+  Future<void> addFamilyMember(String email) => data.addFamilyMember(email);
+  Future<void> removeFamilyMember(String uid) => data.removeFamilyMember(uid);
+
+  /// Copia de tus datos en JSON (derecho de acceso / portabilidad).
+  /// No incluye los archivos de comprobantes, solo sus rutas privadas.
+  String exportJson() => const JsonEncoder.withIndent('  ').convert({
+    'exportadoEl': DateTime.now().toIso8601String(),
+    'app': 'Garantix',
+    'perfil': {
+      'uid': user?.uid,
+      'nombre': user?.displayName,
+      'correo': user?.email,
+      'plan': plan.name,
+    },
+    'preferencias': {
+      'recordatorios': remindersEnabled,
+      'diasDeAviso': reminderDays,
+      'consentimiento': consentVersion,
+    },
+    'productos': [
+      for (final p in products) {'id': p.id, ...p.toMap()},
+    ],
+    'reclamaciones': [
+      for (final c in claims) {'id': c.id, ...c.toMap()},
+    ],
+    'notificaciones': [
+      for (final n in notifications)
+        {
+          'id': n.id,
+          'titulo': n.title,
+          'mensaje': n.body,
+          'fecha': n.createdAt.toIso8601String(),
+          'leida': n.read,
+        },
+    ],
+  });
 
   void setBiometric(bool v) {
     biometricLock = v;

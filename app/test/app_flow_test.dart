@@ -39,7 +39,23 @@ void main() {
     await t.tap(find.byKey(const Key('submit')));
     await settle(t);
 
-    // 3. Tutorial
+    // 3. Consentimiento (obligatorio antes de usar la app)
+    expect(find.text('Antes de empezar'), findsOneWidget);
+    final accept = find.byKey(const Key('consent-accept'));
+    await t.scrollUntilVisible(
+      accept,
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(t.widget<FilledButton>(accept).onPressed, isNull);
+    await t.tap(find.byKey(const Key('consent-privacy')));
+    await t.tap(find.byKey(const Key('consent-terms')));
+    await t.pump();
+    await t.tap(accept);
+    await settle(t);
+    expect(state.hasConsent, isTrue);
+
+    // 4. Tutorial
     expect(find.text('Escanea tu ticket'), findsOneWidget);
     await t.tap(find.text('Omitir'));
     await settle(t);
@@ -92,6 +108,21 @@ void main() {
     await t.tap(find.text('Guardar y seguir'));
     await settle(t);
     expect(state.claims.single.status, ClaimStatus.draft);
+    expect(state.claims.single.letter, contains('92 Ter'));
+  });
+
+  testWidgets('avisos configurables y exportación de datos', (t) async {
+    final state = demoState();
+    await state.auth.signInWithEmail('a@b.mx', '12345678');
+    await t.pump();
+    expect(state.reminderDays, [90, 30, 7]);
+    state.setReminderDay(1, true);
+    state.setReminderDay(30, false);
+    state.setReminderDay(5, true); // no permitido: se ignora
+    expect(state.reminderDays, [90, 7, 1]);
+    final json = state.exportJson();
+    expect(json, contains('"diasDeAviso"'));
+    expect(json, contains('iPhone 16 Pro'));
   });
 
   testWidgets('el plan Free bloquea el sexto producto', (t) async {

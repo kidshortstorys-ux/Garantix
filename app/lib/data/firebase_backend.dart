@@ -29,12 +29,21 @@ class FirebaseAuthGateway implements AuthGateway {
         (p) => p.name == ent?['plan'] && ent?['active'] == true,
         orElse: () => Plan.free,
       );
+      final fam = (d['family'] as Map?)?['members'] as List? ?? const [];
       return UserProfile(
         uid: u.uid,
         displayName:
             u.displayName ?? (d['displayName'] as String?) ?? 'Usuario',
         email: u.email ?? '',
         plan: plan,
+        familyOwner: ent?['source'] == 'family'
+            ? (((d['billing'] as Map?)?['family'] as Map?)?['familyOwner']
+                  as String?)
+            : null,
+        familyMembers: [
+          for (final m in fam.whereType<Map>())
+            FamilyMember('${m['uid']}', '${m['email'] ?? ''}'),
+        ],
       );
     });
   });
@@ -100,6 +109,8 @@ class FirebaseAuthGateway implements AuthGateway {
 }
 
 class FirestoreDataGateway implements DataGateway {
+  FirestoreDataGateway(this._functions);
+  final FirebaseFunctions _functions;
   FirebaseFirestore get _db => FirebaseFirestore.instance;
   CollectionReference<Map<String, dynamic>> _col(String uid, String name) =>
       _db.collection('users/$uid/$name');
@@ -188,6 +199,37 @@ class FirestoreDataGateway implements DataGateway {
         .putData(bytes, SettableMetadata(contentType: contentType));
     return path;
   }
+
+  @override
+  Future<void> saveNotificationPrefs(
+    String uid,
+    bool enabled,
+    List<int> days,
+  ) => _db.doc('users/$uid').update({
+    'notificationPrefs': {'reminders': enabled, 'days': days},
+  });
+
+  @override
+  Future<void> saveConsent(String uid, String version) =>
+      _db.doc('users/$uid').update({
+        'consent': {'version': version, 'at': FieldValue.serverTimestamp()},
+      });
+
+  Future<void> _call(String name, Map<String, dynamic> data) async {
+    try {
+      await _functions.httpsCallable(name).call<void>(data);
+    } on FirebaseFunctionsException catch (e) {
+      throw AiUnavailable(e.message ?? 'No se pudo completar la operación.');
+    }
+  }
+
+  @override
+  Future<void> addFamilyMember(String email) =>
+      _call('familyAddMember', {'email': email});
+
+  @override
+  Future<void> removeFamilyMember(String memberUid) =>
+      _call('familyRemoveMember', {'uid': memberUid});
 }
 
 /// La IA corre exclusivamente en Cloud Functions: la clave nunca llega al
@@ -219,6 +261,7 @@ class FunctionsAiGateway implements AiGateway {
       final m = r.data;
       String? s(Object? v) => v as String?;
       final w = (m['warranty'] as Map?) ?? const {};
+      final rp = (m['returnPolicy'] as Map?) ?? const {};
       return ScanResult(
         productName: _x(m, 'productName', s),
         brand: _x(m, 'brand', s),
@@ -235,6 +278,10 @@ class FunctionsAiGateway implements AiGateway {
             ? (w['months'] as num?)?.toInt()
             : null,
         warrantyEvidence: w['evidenceText'] as String?,
+        returnDays: rp['printedOnReceipt'] == true
+            ? (rp['days'] as num?)?.toInt()
+            : null,
+        returnEvidence: rp['evidenceText'] as String?,
       );
     } on FirebaseFunctionsException catch (e) {
       throw AiUnavailable(e.message ?? 'No se pudo analizar el comprobante.');

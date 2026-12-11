@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../app/app_state.dart';
 import '../../app/theme.dart';
+import '../../domain/models.dart';
 import '../../domain/warranty_logic.dart';
 import '../format.dart';
 import '../widgets/common.dart';
@@ -104,6 +105,28 @@ class HomeScreen extends StatelessWidget {
             ),
             const SizedBox(height: 16),
             const DemoBanner(),
+            // Urgente: plazos de devolución que se acaban.
+            for (final p in returnsClosingSoon(s.products))
+              Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: Card(
+                  color: GxColors.warn.withValues(alpha: .12),
+                  child: ListTile(
+                    leading: const Icon(
+                      Icons.assignment_return_rounded,
+                      color: GxColors.warn,
+                    ),
+                    title: Text(
+                      returnDaysLeft(p) == 0
+                          ? 'Hoy es el último día para devolver'
+                          : 'Quedan ${returnDaysLeft(p)} días para devolver',
+                    ),
+                    subtitle: Text(p.name),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () => context.push('/product/${p.id}'),
+                  ),
+                ),
+              ),
             // Tarjeta de valor protegido.
             Container(
               padding: const EdgeInsets.all(22),
@@ -142,7 +165,11 @@ class HomeScreen extends StatelessWidget {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      '${s.products.length} productos · plan ${s.plan.isPremium ? 'Premium' : 'Free'}',
+                      '${s.products.length} productos · plan ${s.plan == Plan.family
+                          ? 'Familiar'
+                          : s.plan.isPremium
+                          ? 'Premium'
+                          : 'Free'}',
                       style: const TextStyle(color: Colors.white70),
                     ),
                     const SizedBox(height: 18),
@@ -276,6 +303,21 @@ class HomeScreen extends StatelessWidget {
                 ),
               ),
             const SizedBox(height: 16),
+            Card(
+              child: ListTile(
+                leading: const Icon(Icons.savings_rounded, color: GxColors.ok),
+                title: const Text(
+                  'Mi dinero',
+                  style: TextStyle(fontWeight: FontWeight.w700),
+                ),
+                subtitle: Text(
+                  'Recuperado: ${money.format(s.finance.recoveredConfirmed)} · gasto por categoría',
+                ),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => context.push('/finance'),
+              ),
+            ),
+            const SizedBox(height: 12),
             Card(
               child: ListTile(
                 contentPadding: const EdgeInsets.all(16),

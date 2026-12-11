@@ -28,8 +28,19 @@ abstract class DataGateway {
   Stream<List<AppNotification>> watchNotifications(String uid);
   Future<void> markNotificationRead(String uid, String id);
 
-  /// Sube un comprobante y devuelve su ruta (users/{uid}/receipts/...).
+  /// Sube un comprobante o evidencia y devuelve su ruta privada
+  /// (users/{uid}/receipts/...).
   Future<String> uploadReceipt(String uid, Uint8List bytes, String contentType);
+
+  /// Guarda qué avisos quiere el usuario (el servidor los respeta en push).
+  Future<void> saveNotificationPrefs(String uid, bool enabled, List<int> days);
+
+  /// Registra la aceptación del aviso de privacidad y términos.
+  Future<void> saveConsent(String uid, String version);
+
+  /// Plan Familiar (Cloud Functions). Compartir el plan no comparte datos.
+  Future<void> addFamilyMember(String email);
+  Future<void> removeFamilyMember(String memberUid);
 }
 
 /// Campo extraído por IA con nivel de confianza (0..1).
@@ -51,6 +62,8 @@ class ScanResult {
     required this.category,
     required this.warrantyMonths,
     required this.warrantyEvidence,
+    this.returnDays,
+    this.returnEvidence,
   });
   final Extracted<String> productName;
   final Extracted<String> brand;
@@ -63,6 +76,10 @@ class ScanResult {
   /// Solo se llena si la garantía aparece IMPRESA en el comprobante.
   final int? warrantyMonths;
   final String? warrantyEvidence;
+
+  /// Solo si el plazo de devolución aparece IMPRESO en el comprobante.
+  final int? returnDays;
+  final String? returnEvidence;
 }
 
 class AiUnavailable implements Exception {

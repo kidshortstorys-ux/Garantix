@@ -5,6 +5,7 @@ import '../domain/models.dart';
 import '../ui/screens/account.dart';
 import '../ui/screens/assistant.dart';
 import '../ui/screens/claims.dart';
+import '../ui/screens/finance.dart';
 import '../ui/screens/home.dart';
 import '../ui/screens/onboarding.dart';
 import '../ui/screens/products.dart';
@@ -21,8 +22,12 @@ GoRouter buildRouter(AppState state) => GoRouter(
     if (!state.authResolved) return loc == '/splash' ? null : '/splash';
     final signedIn = state.user != null;
     if (!signedIn) return _public.contains(loc) ? null : '/welcome';
+    if (!state.hasConsent) return loc == '/consent' ? null : '/consent';
     if (!state.onboardingDone) return loc == '/tutorial' ? null : '/tutorial';
-    if (_public.contains(loc) || loc == '/splash' || loc == '/tutorial') {
+    if (_public.contains(loc) ||
+        loc == '/splash' ||
+        loc == '/tutorial' ||
+        loc == '/consent') {
       return '/home';
     }
     return null;
@@ -35,6 +40,7 @@ GoRouter buildRouter(AppState state) => GoRouter(
       builder: (_, s) =>
           AuthScreen(signup: s.uri.queryParameters['mode'] == 'signup'),
     ),
+    GoRoute(path: '/consent', builder: (_, _) => const ConsentScreen()),
     GoRoute(path: '/tutorial', builder: (_, _) => const TutorialScreen()),
     StatefulShellRoute.indexedStack(
       builder: (_, _, shell) => ShellScaffold(shell: shell),
@@ -101,7 +107,13 @@ GoRouter buildRouter(AppState state) => GoRouter(
       builder: (_, s) =>
           NewClaimScreen(productId: s.uri.queryParameters['product']),
     ),
+    GoRoute(
+      path: '/claims/:id',
+      builder: (_, s) => ClaimDetailScreen(id: s.pathParameters['id']!),
+    ),
     GoRoute(path: '/plans', builder: (_, _) => const PlansScreen()),
+    GoRoute(path: '/family', builder: (_, _) => const FamilyScreen()),
+    GoRoute(path: '/finance', builder: (_, _) => const FinanceScreen()),
     GoRoute(path: '/settings', builder: (_, _) => const SettingsScreen()),
     GoRoute(path: '/help', builder: (_, _) => const HelpScreen()),
   ],

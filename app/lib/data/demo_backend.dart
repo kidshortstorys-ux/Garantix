@@ -218,15 +218,7 @@ class DemoData implements DataGateway {
   @override
   Future<String> saveClaim(String uid, Claim claim) async {
     final id = claim.id.isEmpty ? store.nextId('c') : claim.id;
-    store.claims[id] = Claim(
-      id: id,
-      productId: claim.productId,
-      description: claim.description,
-      remedy: claim.remedy,
-      status: claim.status,
-      createdAt: claim.createdAt,
-      history: claim.history,
-    );
+    store.claims[id] = claim.copyWith(id: id);
     store.changed();
     return id;
   }
@@ -253,6 +245,25 @@ class DemoData implements DataGateway {
     store.receipts[path] = bytes;
     return path;
   }
+
+  @override
+  Future<void> saveNotificationPrefs(
+    String uid,
+    bool enabled,
+    List<int> days,
+  ) async {}
+
+  @override
+  Future<void> saveConsent(String uid, String version) async {}
+
+  @override
+  Future<void> addFamilyMember(String email) => throw const AiUnavailable(
+    'El plan Familiar requiere Firebase y una suscripción activa.',
+  );
+
+  @override
+  Future<void> removeFamilyMember(String memberUid) =>
+      throw const AiUnavailable('El plan Familiar requiere Firebase.');
 }
 
 class DemoAi implements AiGateway {

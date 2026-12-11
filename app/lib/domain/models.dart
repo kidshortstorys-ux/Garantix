@@ -70,6 +70,38 @@ class WarrantyInfo {
   );
 }
 
+/// Plazo para devolver o cambiar el producto en la tienda. Solo se registra
+/// si está impreso en el comprobante o si el usuario lo confirma; nunca se
+/// supone a partir de la política general de una tienda.
+class ReturnPolicy {
+  const ReturnPolicy({
+    required this.days,
+    required this.source,
+    this.evidenceNote,
+  });
+  final int days;
+
+  /// `receipt` o `userConfirmed`.
+  final WarrantySource source;
+  final String? evidenceNote;
+
+  Map<String, dynamic> toMap() => {
+    'days': days,
+    'source': source.name,
+    'evidenceNote': evidenceNote,
+  };
+
+  static ReturnPolicy? fromMap(Map<String, dynamic>? m) {
+    final d = (m?['days'] as num?)?.toInt();
+    if (d == null || d < 1) return null;
+    return ReturnPolicy(
+      days: d,
+      source: WarrantySource.fromName(m?['source'] as String?),
+      evidenceNote: m?['evidenceNote'] as String?,
+    );
+  }
+}
+
 class Product {
   const Product({
     required this.id,
@@ -85,6 +117,7 @@ class Product {
     this.receiptPaths = const [],
     this.notes,
     this.currency = 'MXN',
+    this.returnPolicy,
   });
 
   final String id;
@@ -100,6 +133,7 @@ class Product {
   final WarrantyInfo warranty;
   final List<String> receiptPaths;
   final String? notes;
+  final ReturnPolicy? returnPolicy;
 
   Product copyWith({
     String? id,
@@ -113,6 +147,8 @@ class Product {
     WarrantyInfo? warranty,
     List<String>? receiptPaths,
     String? notes,
+    ReturnPolicy? returnPolicy,
+    bool clearReturnPolicy = false,
   }) => Product(
     id: id ?? this.id,
     name: name ?? this.name,
@@ -127,6 +163,7 @@ class Product {
     warranty: warranty ?? this.warranty,
     receiptPaths: receiptPaths ?? this.receiptPaths,
     notes: notes ?? this.notes,
+    returnPolicy: clearReturnPolicy ? null : returnPolicy ?? this.returnPolicy,
   );
 
   Map<String, dynamic> toMap() => {
@@ -142,6 +179,7 @@ class Product {
     'warranty': warranty.toMap(),
     'receiptPaths': receiptPaths,
     'notes': notes,
+    'returnPolicy': returnPolicy?.toMap(),
   };
 
   factory Product.fromMap(String id, Map<String, dynamic> m) => Product(
@@ -163,6 +201,9 @@ class Product {
     receiptPaths:
         (m['receiptPaths'] as List?)?.cast<String>() ?? const <String>[],
     notes: m['notes'] as String?,
+    returnPolicy: ReturnPolicy.fromMap(
+      (m['returnPolicy'] as Map?)?.cast<String, dynamic>(),
+    ),
   );
 }
 
@@ -195,19 +236,29 @@ enum ClaimRemedy {
 }
 
 class ClaimEvent {
-  const ClaimEvent(this.at, this.status, this.note);
+  const ClaimEvent(
+    this.at,
+    this.status,
+    this.note, {
+    this.fromMerchant = false,
+  });
   final DateTime at;
   final ClaimStatus status;
   final String note;
+
+  /// `true` si es la respuesta del comercio o fabricante (bitácora).
+  final bool fromMerchant;
   Map<String, dynamic> toMap() => {
     'at': at.toIso8601String(),
     'status': status.name,
     'note': note,
+    if (fromMerchant) 'fromMerchant': true,
   };
   factory ClaimEvent.fromMap(Map<String, dynamic> m) => ClaimEvent(
     DateTime.tryParse(m['at']?.toString() ?? '') ?? DateTime.now(),
     ClaimStatus.fromName(m['status'] as String?),
     m['note'] as String? ?? '',
+    fromMerchant: m['fromMerchant'] == true,
   );
 }
 
@@ -220,6 +271,9 @@ class Claim {
     required this.status,
     required this.createdAt,
     this.history = const [],
+    this.evidencePaths = const [],
+    this.recoveredAmount,
+    this.letter,
   });
 
   final String id;
@@ -230,14 +284,48 @@ class Claim {
   final DateTime createdAt;
   final List<ClaimEvent> history;
 
-  Claim withStatus(ClaimStatus s, String note) => Claim(
-    id: id,
+  /// Fotos o documentos de la falla (rutas privadas en Storage).
+  final List<String> evidencePaths;
+
+  /// Dinero recuperado que el USUARIO confirma (reembolso o valor repuesto).
+  final double? recoveredAmount;
+
+  /// Texto de la solicitud generada.
+  final String? letter;
+
+  bool get isClosed =>
+      status == ClaimStatus.resolved || status == ClaimStatus.rejected;
+
+  Claim copyWith({
+    String? id,
+    ClaimStatus? status,
+    List<ClaimEvent>? history,
+    List<String>? evidencePaths,
+    double? recoveredAmount,
+  }) => Claim(
+    id: id ?? this.id,
     productId: productId,
     description: description,
     remedy: remedy,
-    status: s,
+    status: status ?? this.status,
     createdAt: createdAt,
+    history: history ?? this.history,
+    evidencePaths: evidencePaths ?? this.evidencePaths,
+    recoveredAmount: recoveredAmount ?? this.recoveredAmount,
+    letter: letter,
+  );
+
+  Claim withStatus(ClaimStatus s, String note) => copyWith(
+    status: s,
     history: [...history, ClaimEvent(DateTime.now(), s, note)],
+  );
+
+  /// Registra lo que respondió la tienda o el fabricante.
+  Claim withMerchantResponse(String note) => copyWith(
+    history: [
+      ...history,
+      ClaimEvent(DateTime.now(), status, note, fromMerchant: true),
+    ],
   );
 
   Map<String, dynamic> toMap() => {
@@ -247,6 +335,9 @@ class Claim {
     'status': status.name,
     'createdAt': createdAt.toIso8601String(),
     'history': history.map((e) => e.toMap()).toList(),
+    'evidencePaths': evidencePaths,
+    'recoveredAmount': recoveredAmount,
+    'letter': letter,
   };
 
   factory Claim.fromMap(String id, Map<String, dynamic> m) => Claim(
@@ -260,6 +351,10 @@ class Claim {
     history: ((m['history'] as List?) ?? const [])
         .map((e) => ClaimEvent.fromMap((e as Map).cast<String, dynamic>()))
         .toList(),
+    evidencePaths:
+        (m['evidencePaths'] as List?)?.cast<String>() ?? const <String>[],
+    recoveredAmount: (m['recoveredAmount'] as num?)?.toDouble(),
+    letter: m['letter'] as String?,
   );
 }
 
@@ -291,8 +386,9 @@ class AppNotification {
 
 enum Plan {
   free('GARANTIX FREE', 0, null),
-  premiumMonthly('GARANTIX PREMIUM', 99, 'mes'),
-  premiumAnnual('GARANTIX PREMIUM ANUAL', 899, 'año');
+  premiumMonthly('GARANTIX PREMIUM', 49, 'mes'),
+  premiumAnnual('GARANTIX PREMIUM ANUAL', 399, 'año'),
+  family('GARANTIX FAMILIAR', 79, 'mes');
 
   const Plan(this.title, this.priceMxn, this.period);
   final String title;
@@ -301,12 +397,34 @@ enum Plan {
 
   bool get isPremium => this != Plan.free;
 
+  /// Personas que comparten el plan (incluye al titular).
+  int get seats => this == Plan.family ? 5 : 1;
+
   /// Identificador del producto en App Store Connect / Google Play Console.
+  /// La prueba gratuita de [trialDays] días se configura en cada tienda como
+  /// "oferta introductoria"; la app solo la anuncia.
   String? get storeProductId => switch (this) {
     Plan.free => null,
     Plan.premiumMonthly => 'garantix_premium_monthly',
     Plan.premiumAnnual => 'garantix_premium_annual',
+    Plan.family => 'garantix_family_monthly',
   };
+
+  /// Interpreta el identificador de producto de la tienda.
+  static Plan fromStoreProduct(String id) {
+    if (id.contains('family')) return Plan.family;
+    if (id.contains('annual')) return Plan.premiumAnnual;
+    return Plan.premiumMonthly;
+  }
+}
+
+/// Días de prueba gratuita anunciados (configurados en las tiendas).
+const trialDays = 14;
+
+class FamilyMember {
+  const FamilyMember(this.uid, this.email);
+  final String uid;
+  final String email;
 }
 
 class UserProfile {
@@ -315,11 +433,21 @@ class UserProfile {
     required this.displayName,
     required this.email,
     required this.plan,
+    this.familyOwner,
+    this.familyMembers = const [],
   });
   final String uid;
   final String displayName;
   final String email;
   final Plan plan;
+
+  /// Si el Premium viene del plan Familiar de otra persona: su uid.
+  final String? familyOwner;
+
+  /// Personas que este usuario (titular) agregó a su plan Familiar.
+  final List<FamilyMember> familyMembers;
+
+  bool get ownsFamilyPlan => plan == Plan.family && familyOwner == null;
 
   String get firstName => displayName.trim().split(' ').first;
 }

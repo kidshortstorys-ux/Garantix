@@ -300,6 +300,47 @@ class ProductDetailScreen extends StatelessWidget {
               ],
             ),
           ),
+          const SectionHeader('Devolución en tienda'),
+          Card(
+            child: Builder(
+              builder: (_) {
+                final rd = returnDeadline(p);
+                final left = returnDaysLeft(p);
+                if (rd == null) {
+                  return ListTile(
+                    leading: const Icon(Icons.assignment_return_outlined),
+                    title: const Text('Sin plazo registrado'),
+                    subtitle: const Text(
+                      'Si tu ticket dice cuántos días tienes para devolver o cambiar, agrégalo al editar el producto.',
+                    ),
+                    onTap: () => context.push('/product-form?id=${p.id}'),
+                  );
+                }
+                final open = left! >= 0;
+                return ListTile(
+                  leading: Icon(
+                    Icons.assignment_return_rounded,
+                    color: !open
+                        ? null
+                        : left <= 7
+                        ? GxColors.warn
+                        : GxColors.ok,
+                  ),
+                  title: Text(
+                    !open
+                        ? 'Plazo de devolución terminado'
+                        : left == 0
+                        ? 'Hoy es el último día para devolver'
+                        : 'Quedan $left ${left == 1 ? 'día' : 'días'} para devolver',
+                  ),
+                  subtitle: Text(
+                    'Hasta el ${dateLong.format(rd)} · ${p.returnPolicy!.source.label}'
+                    '${p.returnPolicy!.evidenceNote != null ? ' · “${p.returnPolicy!.evidenceNote}”' : ''}',
+                  ),
+                );
+              },
+            ),
+          ),
           const SectionHeader('Comprobantes'),
           Card(
             child: ListTile(
@@ -371,7 +412,7 @@ class WarrantyListScreen extends StatelessWidget {
           Text(
             expired
                 ? 'Conserva el historial: algunos fabricantes ofrecen extensiones o reparación con costo.'
-                : 'Garantías que vencen en los próximos 90 días. Te avisaremos a los 90, 30 y 7 días.',
+                : 'Garantías que vencen en los próximos 90 días. Te avisaremos a los ${milestonesLabel(AppScope.of(context).reminderDays)} antes.',
           ),
           const SizedBox(height: 16),
           if (list.isEmpty)
@@ -413,7 +454,8 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
       _price,
       _store,
       _months,
-      _terms;
+      _terms,
+      _returnDays;
   late ProductCategory _cat;
   late DateTime _date;
   late WarrantySource _source;
@@ -440,12 +482,25 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
     _store = TextEditingController(text: b?.store);
     _months = TextEditingController(text: b?.warranty.months?.toString() ?? '');
     _terms = TextEditingController(text: b?.warranty.terms);
+    _returnDays = TextEditingController(
+      text: b?.returnPolicy?.days.toString() ?? '',
+    );
     _cat = b?.category ?? ProductCategory.electronics;
     _date = b?.purchaseDate ?? DateTime.now();
     _source = b?.warranty.source ?? WarrantySource.unknown;
   }
 
   bool _nameInit = false;
+
+  /// Conserva el origen "impreso en comprobante" si el número no cambió;
+  /// si el usuario lo escribe o lo corrige, queda como confirmado por él.
+  ReturnPolicy? _returnPolicy() {
+    final d = int.tryParse(_returnDays.text.trim());
+    if (d == null) return null;
+    final prev = _base?.returnPolicy;
+    if (prev != null && prev.days == d) return prev;
+    return ReturnPolicy(days: d, source: WarrantySource.userConfirmed);
+  }
 
   Future<void> _save() async {
     if (!_form.currentState!.validate()) return;
@@ -461,6 +516,7 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
       name: _name.text.trim(),
       brand: _brand.text.trim(),
       model: _model.text.trim().isEmpty ? null : _model.text.trim(),
+      serialNumber: _base?.serialNumber,
       category: _cat,
       price: double.tryParse(_price.text.replaceAll(',', '')) ?? 0,
       store: _store.text.trim(),
@@ -472,6 +528,8 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
         evidenceNote: _base?.warranty.evidenceNote,
       ),
       receiptPaths: _base?.receiptPaths ?? const [],
+      notes: _base?.notes,
+      returnPolicy: _returnPolicy(),
     );
     setState(() => _busy = true);
     try {
@@ -614,6 +672,36 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
               decoration: const InputDecoration(
                 labelText: 'Condiciones (opcional)',
               ),
+            ),
+            const Divider(height: 32),
+            const Text(
+              'Plazo para devolver o cambiar',
+              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+            ),
+            const SizedBox(height: 6),
+            const Text(
+              'Solo si tu ticket o la tienda te lo indicó por escrito. Te avisaremos antes de que se termine.',
+              style: TextStyle(fontSize: 13),
+            ),
+            const SizedBox(height: 12),
+            TextFormField(
+              controller: _returnDays,
+              keyboardType: TextInputType.number,
+              decoration: InputDecoration(
+                labelText: 'Días para devolver (opcional)',
+                suffixText: 'días',
+                helperText:
+                    _base?.returnPolicy?.source == WarrantySource.receipt
+                    ? 'Leído de tu comprobante: “${_base?.returnPolicy?.evidenceNote ?? ''}”'
+                    : null,
+              ),
+              validator: (v) {
+                if ((v ?? '').trim().isEmpty) return null;
+                final n = int.tryParse(v!.trim());
+                return n == null || n < 1 || n > 365
+                    ? 'Entre 1 y 365 días'
+                    : null;
+              },
             ),
             const SizedBox(height: 24),
             FilledButton(

@@ -1,6 +1,8 @@
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:printing/printing.dart';
 
 import '../../app/app_state.dart';
 import '../../app/theme.dart';
@@ -8,6 +10,7 @@ import '../../data/backend.dart';
 import '../../domain/consumer_rights.dart';
 import '../../domain/models.dart';
 import '../../domain/warranty_logic.dart';
+import '../../services/claim_pdf.dart';
 import '../format.dart';
 import '../widgets/common.dart';
 
@@ -80,76 +83,77 @@ class _ClaimCard extends StatelessWidget {
         : steps.indexOf(claim.status);
     return Card(
       margin: const EdgeInsets.only(bottom: 12),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    p?.name ?? 'Producto eliminado',
-                    style: const TextStyle(
-                      fontWeight: FontWeight.w700,
-                      fontSize: 16,
-                    ),
-                  ),
-                ),
-                Chip(label: Text(claim.status.label)),
-              ],
-            ),
-            Text(
-              '${claim.remedy.label} · ${dateShort.format(claim.createdAt)}',
-            ),
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                for (var i = 0; i < steps.length; i++)
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () => context.push('/claims/${claim.id}'),
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
                   Expanded(
-                    child: Container(
-                      height: 6,
-                      margin: const EdgeInsets.only(right: 4),
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(3),
-                        color: i <= idx
-                            ? (claim.status == ClaimStatus.rejected
-                                  ? GxColors.danger
-                                  : GxColors.electric)
-                            : GxColors.electric.withValues(alpha: .15),
+                    child: Text(
+                      p?.name ?? 'Producto eliminado',
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w700,
+                        fontSize: 16,
                       ),
                     ),
                   ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            for (final e in claim.history.reversed.take(3))
-              Text(
-                '• ${dateShort.format(e.at)} — ${e.status.label}: ${e.note}',
-                style: const TextStyle(fontSize: 12.5),
+                  Chip(label: Text(claim.status.label)),
+                ],
               ),
-            if (claim.status != ClaimStatus.resolved &&
-                claim.status != ClaimStatus.rejected)
-              Align(
-                alignment: Alignment.centerRight,
-                child: PopupMenuButton<ClaimStatus>(
-                  tooltip: 'Actualizar estado',
-                  onSelected: (st) => s.saveClaim(
-                    claim.withStatus(st, 'Actualizado por el usuario'),
-                  ),
-                  itemBuilder: (_) => [
-                    for (final st in ClaimStatus.values.where(
-                      (x) => x != claim.status,
-                    ))
-                      PopupMenuItem(value: st, child: Text(st.label)),
-                  ],
-                  child: const Padding(
-                    padding: EdgeInsets.all(8),
-                    child: Text('Actualizar estado'),
+              Text(
+                '${claim.remedy.label} · ${dateShort.format(claim.createdAt)}',
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  for (var i = 0; i < steps.length; i++)
+                    Expanded(
+                      child: Container(
+                        height: 6,
+                        margin: const EdgeInsets.only(right: 4),
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(3),
+                          color: i <= idx
+                              ? (claim.status == ClaimStatus.rejected
+                                    ? GxColors.danger
+                                    : GxColors.electric)
+                              : GxColors.electric.withValues(alpha: .15),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              for (final e in claim.history.reversed.take(3))
+                Text(
+                  '• ${dateShort.format(e.at)} — ${e.status.label}: ${e.note}',
+                  style: const TextStyle(fontSize: 12.5),
+                ),
+              if (claim.recoveredAmount != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Text(
+                    'Recuperado: ${money.format(claim.recoveredAmount)}',
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w700,
+                      color: GxColors.ok,
+                    ),
                   ),
                 ),
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton(
+                  onPressed: () => context.push('/claims/${claim.id}'),
+                  child: const Text('Ver expediente'),
+                ),
               ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -214,6 +218,7 @@ class _NewClaimScreenState extends State<NewClaimScreen> {
         status: ClaimStatus.draft,
         createdAt: now,
         history: [ClaimEvent(now, ClaimStatus.draft, 'Solicitud generada')],
+        letter: _letter,
       ),
     );
     if (mounted) context.pop();
@@ -295,6 +300,374 @@ class _NewClaimScreenState extends State<NewClaimScreen> {
               ],
             ),
           ],
+        ],
+      ),
+    );
+  }
+}
+
+/// Expediente de una reclamación: bitácora, respuestas del comercio,
+/// evidencia, resultado y exportación a PDF.
+class ClaimDetailScreen extends StatefulWidget {
+  const ClaimDetailScreen({super.key, required this.id});
+  final String id;
+  @override
+  State<ClaimDetailScreen> createState() => _ClaimDetailScreenState();
+}
+
+class _ClaimDetailScreenState extends State<ClaimDetailScreen> {
+  bool _busy = false;
+
+  Future<void> _run(Future<void> Function() f) async {
+    setState(() => _busy = true);
+    try {
+      await f();
+    } catch (e) {
+      if (mounted) showSnack(context, '$e');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<String?> _askText(String title, String hint) async {
+    final c = TextEditingController();
+    final r = await showDialog<String>(
+      context: context,
+      builder: (d) => AlertDialog(
+        title: Text(title),
+        content: TextField(
+          controller: c,
+          maxLines: 4,
+          autofocus: true,
+          decoration: InputDecoration(hintText: hint),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(d),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(d, c.text.trim()),
+            child: const Text('Guardar'),
+          ),
+        ],
+      ),
+    );
+    return (r == null || r.isEmpty) ? null : r;
+  }
+
+  Future<void> _close(Claim c, bool accepted) async {
+    final note = TextEditingController();
+    final amount = TextEditingController();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (d) => AlertDialog(
+        title: Text(
+          accepted ? 'Reclamación aceptada' : 'Reclamación rechazada',
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: note,
+              decoration: InputDecoration(
+                labelText: accepted
+                    ? '¿Qué te dieron? (reparación, cambio, reembolso…)'
+                    : '¿Qué motivo te dieron?',
+              ),
+            ),
+            if (accepted) ...[
+              const SizedBox(height: 12),
+              TextField(
+                controller: amount,
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+                decoration: const InputDecoration(
+                  labelText: 'Dinero recuperado (opcional)',
+                  prefixText: r'$ ',
+                  helperText: 'Reembolso o valor de lo que te repusieron.',
+                ),
+              ),
+            ],
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(d, false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(d, true),
+            child: const Text('Guardar'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    final s = AppScope.read(context);
+    final value = double.tryParse(amount.text.replaceAll(',', '').trim());
+    final status = accepted ? ClaimStatus.resolved : ClaimStatus.rejected;
+    await _run(
+      () => s.saveClaim(
+        c
+            .withStatus(
+              status,
+              note.text.trim().isEmpty ? status.label : note.text.trim(),
+            )
+            .copyWith(
+              recoveredAmount: value != null && value >= 0 ? value : null,
+            ),
+      ),
+    );
+  }
+
+  Future<void> _addEvidence(Claim c, ImageSource src) async {
+    final s = AppScope.read(context);
+    final f = await ImagePicker().pickImage(
+      source: src,
+      maxWidth: 2200,
+      imageQuality: 85,
+    );
+    if (f == null) return;
+    await _run(() async {
+      final path = await s.data.uploadReceipt(
+        s.user!.uid,
+        await f.readAsBytes(),
+        'image/jpeg',
+      );
+      await s.saveClaim(c.copyWith(evidencePaths: [...c.evidencePaths, path]));
+      if (mounted) showSnack(context, 'Evidencia guardada de forma privada');
+    });
+  }
+
+  Future<void> _pdf(Claim c, Product? p) => _run(() async {
+    final s = AppScope.read(context);
+    final bytes = await buildClaimPdf(
+      claim: c,
+      product: p,
+      customerName: s.user?.displayName ?? '',
+    );
+    await Printing.sharePdf(
+      bytes: bytes,
+      filename:
+          'reclamacion-${(p?.name ?? 'garantix').replaceAll(RegExp(r'[^A-Za-z0-9]+'), '-')}.pdf',
+    );
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final s = AppScope.of(context);
+    Claim? c;
+    for (final x in s.claims) {
+      if (x.id == widget.id) c = x;
+    }
+    if (c == null) {
+      return Scaffold(
+        appBar: AppBar(),
+        body: const EmptyState(
+          icon: Icons.gavel_rounded,
+          title: 'Reclamación no encontrada',
+          body: 'Pudo haber sido eliminada.',
+        ),
+      );
+    }
+    final claim = c;
+    final p = s.productById(claim.productId);
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Expediente'),
+        actions: [
+          IconButton(
+            tooltip: 'Descargar PDF',
+            onPressed: _busy ? null : () => _pdf(claim, p),
+            icon: const Icon(Icons.picture_as_pdf_rounded),
+          ),
+        ],
+      ),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(20, 4, 20, 32),
+        children: [
+          if (_busy) const LinearProgressIndicator(),
+          Text(
+            p?.name ?? 'Producto eliminado',
+            style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800),
+          ),
+          const SizedBox(height: 4),
+          Wrap(
+            spacing: 8,
+            children: [
+              Chip(label: Text(claim.status.label)),
+              Chip(label: Text(claim.remedy.label)),
+            ],
+          ),
+          Text('Iniciada el ${dateLong.format(claim.createdAt)}'),
+          const SizedBox(height: 8),
+          Text(claim.description),
+          if (claim.recoveredAmount != null) ...[
+            const SizedBox(height: 12),
+            Card(
+              color: GxColors.ok.withValues(alpha: .12),
+              child: ListTile(
+                leading: const Icon(Icons.savings_rounded, color: GxColors.ok),
+                title: Text(
+                  'Recuperaste ${money.format(claim.recoveredAmount)}',
+                  style: const TextStyle(fontWeight: FontWeight.w700),
+                ),
+                subtitle: const Text('Dato que tú confirmaste.'),
+              ),
+            ),
+          ],
+          if (!claim.isClosed) ...[
+            const SectionHeader('¿Cómo va?'),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                if (claim.status == ClaimStatus.draft)
+                  OutlinedButton(
+                    onPressed: _busy
+                        ? null
+                        : () => _run(
+                            () => s.saveClaim(
+                              claim.withStatus(
+                                ClaimStatus.submitted,
+                                'Entregada al comercio o fabricante',
+                              ),
+                            ),
+                          ),
+                    child: const Text('Ya la entregué'),
+                  ),
+                if (claim.status == ClaimStatus.submitted)
+                  OutlinedButton(
+                    onPressed: _busy
+                        ? null
+                        : () => _run(
+                            () => s.saveClaim(
+                              claim.withStatus(
+                                ClaimStatus.inReview,
+                                'El comercio la está revisando',
+                              ),
+                            ),
+                          ),
+                    child: const Text('Está en revisión'),
+                  ),
+                FilledButton.tonal(
+                  onPressed: _busy ? null : () => _close(claim, true),
+                  child: const Text('Me la aceptaron'),
+                ),
+                OutlinedButton(
+                  onPressed: _busy ? null : () => _close(claim, false),
+                  child: const Text('Me la rechazaron'),
+                ),
+              ],
+            ),
+          ],
+          const SectionHeader('Bitácora'),
+          Card(
+            child: Column(
+              children: [
+                for (final e in claim.history.reversed)
+                  ListTile(
+                    dense: true,
+                    leading: Icon(
+                      e.fromMerchant
+                          ? Icons.storefront_rounded
+                          : Icons.flag_rounded,
+                      color: e.fromMerchant ? GxColors.violet : null,
+                    ),
+                    title: Text(
+                      e.fromMerchant
+                          ? 'Respuesta del comercio'
+                          : e.status.label,
+                    ),
+                    subtitle: Text('${dateShort.format(e.at)} · ${e.note}'),
+                  ),
+              ],
+            ),
+          ),
+          TextButton.icon(
+            onPressed: _busy
+                ? null
+                : () async {
+                    final t = await _askText(
+                      'Respuesta del comercio',
+                      'Qué te dijeron, quién y por qué medio (teléfono, correo, en tienda)…',
+                    );
+                    if (t != null) {
+                      await _run(
+                        () => s.saveClaim(claim.withMerchantResponse(t)),
+                      );
+                    }
+                  },
+            icon: const Icon(Icons.add_comment_rounded),
+            label: const Text('Anotar respuesta del comercio'),
+          ),
+          const SectionHeader('Evidencia'),
+          Card(
+            child: ListTile(
+              leading: const Icon(Icons.lock_rounded),
+              title: Text(
+                claim.evidencePaths.isEmpty
+                    ? 'Sin fotos de la falla'
+                    : '${claim.evidencePaths.length} archivo(s) guardado(s)',
+              ),
+              subtitle: const Text(
+                'Fotos de la falla, del número de serie o del folio de servicio. Solo tú puedes verlas.',
+              ),
+            ),
+          ),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: _busy
+                      ? null
+                      : () => _addEvidence(claim, ImageSource.camera),
+                  icon: const Icon(Icons.photo_camera_rounded),
+                  label: const Text('Tomar foto'),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: _busy
+                      ? null
+                      : () => _addEvidence(claim, ImageSource.gallery),
+                  icon: const Icon(Icons.photo_library_rounded),
+                  label: const Text('De la galería'),
+                ),
+              ),
+            ],
+          ),
+          if (claim.letter != null) ...[
+            const SectionHeader('Texto de la solicitud'),
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: SelectableText(claim.letter!),
+              ),
+            ),
+            TextButton.icon(
+              onPressed: () {
+                Clipboard.setData(ClipboardData(text: claim.letter!));
+                showSnack(context, 'Copiada al portapapeles');
+              },
+              icon: const Icon(Icons.copy_rounded),
+              label: const Text('Copiar'),
+            ),
+          ],
+          const SizedBox(height: 16),
+          FilledButton.icon(
+            onPressed: _busy ? null : () => _pdf(claim, p),
+            icon: const Icon(Icons.picture_as_pdf_rounded),
+            label: const Text('Descargar expediente en PDF'),
+          ),
+          const SizedBox(height: 8),
+          const Text(
+            'El PDF incluye tus datos de compra, la bitácora y un aviso: no es asesoría legal.',
+            style: TextStyle(fontSize: 12),
+          ),
         ],
       ),
     );

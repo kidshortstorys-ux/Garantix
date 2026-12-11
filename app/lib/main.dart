@@ -1,4 +1,8 @@
+import 'dart:async';
+
+import 'package:firebase_app_check/firebase_app_check.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_crashlytics/firebase_crashlytics.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 import 'package:intl/date_symbol_data_local.dart';
@@ -24,10 +28,17 @@ Future<void> main() async {
   state
     ..onboardingDone = prefs.getBool('onboardingDone') ?? false
     ..remindersEnabled = prefs.getBool('reminders') ?? true
+    ..reminderDays = parseReminderDays(prefs.getStringList('reminderDays'))
+    ..consentVersion = prefs.getString('consentVersion')
     ..themeMode = ThemeMode.values[prefs.getInt('themeMode') ?? 0];
   state.addListener(() {
     prefs.setBool('onboardingDone', state.onboardingDone);
     prefs.setBool('reminders', state.remindersEnabled);
+    prefs.setStringList('reminderDays', [
+      for (final d in state.reminderDays) '$d',
+    ]);
+    final c = state.consentVersion;
+    if (c != null) prefs.setString('consentVersion', c);
     prefs.setInt('themeMode', state.themeMode.index);
   });
   runApp(GarantixApp(state: state));
@@ -58,6 +69,8 @@ Future<AppState> _firebaseState() async {
           )
         : null,
   );
+  await _initAppCheck();
+  _initCrashlytics();
   final functions = functionsInstance();
   final placeholder = DemoBilling(DemoStore(seed: false));
   final reminders = ReminderService();
@@ -79,12 +92,41 @@ Future<AppState> _firebaseState() async {
   });
   return AppState(
     auth: FirebaseAuthGateway(functions),
-    data: FirestoreDataGateway(),
+    data: FirestoreDataGateway(functions),
     ai: FunctionsAiGateway(functions),
     billing: placeholder,
     reminders: reminders,
     billingFactory: RevenueCatBilling.init,
   );
+}
+
+/// App Check real (Play Integrity / App Attest / reCAPTCHA v3). No se activa
+/// si no está configurado: nunca se simula.
+Future<void> _initAppCheck() async {
+  if (!AppConfig.enableAppCheck) return;
+  if (kIsWeb && AppConfig.recaptchaSiteKey.isEmpty) return;
+  await FirebaseAppCheck.instance.activate(
+    providerAndroid: kDebugMode
+        ? const AndroidDebugProvider()
+        : const AndroidPlayIntegrityProvider(),
+    providerApple: kDebugMode
+        ? const AppleDebugProvider()
+        : const AppleAppAttestWithDeviceCheckFallbackProvider(),
+    providerWeb: kIsWeb
+        ? ReCaptchaV3Provider(AppConfig.recaptchaSiteKey)
+        : null,
+  );
+}
+
+/// Crashlytics solo en iOS/Android y solo si se habilitó explícitamente.
+void _initCrashlytics() {
+  if (!AppConfig.enableCrashlytics || kIsWeb || kDebugMode) return;
+  final c = FirebaseCrashlytics.instance;
+  FlutterError.onError = c.recordFlutterFatalError;
+  PlatformDispatcher.instance.onError = (e, st) {
+    unawaited(c.recordError(e, st, fatal: true));
+    return true;
+  };
 }
 
 class GarantixApp extends StatefulWidget {

@@ -45,9 +45,7 @@ class RevenueCatBilling implements BillingGateway {
   Plan _planFrom(CustomerInfo info) {
     final e = info.entitlements.active[AppConfig.premiumEntitlement];
     if (e == null) return Plan.free;
-    return e.productIdentifier.contains('annual')
-        ? Plan.premiumAnnual
-        : Plan.premiumMonthly;
+    return Plan.fromStoreProduct(e.productIdentifier);
   }
 
   @override
