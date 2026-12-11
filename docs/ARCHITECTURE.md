@@ -46,7 +46,8 @@ users/{uid}/products/{productId}
   warranty: {months: int|null, source: receipt|manufacturerPolicy|userConfirmed|legalMinimum|unknown,
              terms?, evidenceNote?}
   expiresOn: "YYYY-MM-DD"|null          ← servidor
-  reminded: [90, 30, 7]                 ← servidor (idempotencia)
+  reminded: [90, 60, 30, 15, 7, 1]      ← servidor (idempotencia; avisa solo en los días que eligió el usuario)
+  returnPolicy: {days, source, evidenceNote} ← plazo de devolución (impreso o confirmado)
 
 users/{uid}/claims/{claimId}       productId, description, remedy, status, createdAt, history[]
 users/{uid}/notifications/{id}     title, body, productId?, read, createdAt   (servidor crea)

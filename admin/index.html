@@ -74,8 +74,8 @@ async function load() {
   const maxU = Math.max(1, ...hist.map(h => h.totalUsers || 0));
   root.innerHTML = `
   <div class="kpis">
-    ${[["Usuarios registrados", num(L.totalUsers)], ["Activos (30 días)", num(L.activeUsers30d)], ["Suscriptores Premium", `${num(L.premium)}`, `${num(L.premiumMonthly)} mensuales · ${num(L.premiumAnnual)} anuales`],
-       ["Ingreso mensual estimado", mxn(L.estimatedMrrMxn), `Anual estimado ${mxn(L.estimatedArrMxn)}`], ["Conversión", `${L.conversionRatePct}%`], ["Cancelaciones (30 días)", num(L.cancellations30d)],
+    ${[["Usuarios registrados", num(L.totalUsers)], ["Activos (30 días)", num(L.activeUsers30d)], ["Suscriptores Premium", `${num(L.premium)}`, `${num(L.premiumMonthly)} mensuales · ${num(L.premiumAnnual)} anuales · ${num(L.familyOwners ?? 0)} familiares (+${num(L.familyMembers ?? 0)} miembros)`],
+       ["Ingreso mensual estimado", mxn(L.estimatedMrrMxn), `Anual estimado ${mxn(L.estimatedArrMxn)} · precio de lista con IVA, antes de comisiones`], ["Conversión", `${L.conversionRatePct}%`], ["Cancelaciones (30 días)", num(L.cancellations30d)],
        ["Productos registrados", num(L.products)], ["Incidencias abiertas", num(L.openIncidents)], ["Cuentas eliminadas (30 días)", num(L.accountDeletions30d)]]
       .map(([k, v, s]) => `<div class="card kpi"><small>${k}</small><b>${v}</b>${s ? `<small>${s}</small>` : ""}</div>`).join("")}
   </div>
