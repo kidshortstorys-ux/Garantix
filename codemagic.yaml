@@ -1,0 +1,18 @@
+# Compilación en la nube con Codemagic (codemagic.io).
+# "android-prueba" genera un APK instalable en modo demostración
+# (sin Firebase, IA ni pagos reales) para probar la app en un celular Android.
+workflows:
+  android-prueba:
+    name: Android - APK de prueba
+    instance_type: linux_x2
+    max_build_duration: 60
+    working_directory: app
+    environment:
+      flutter: stable
+    scripts:
+      - name: Descargar dependencias
+        script: flutter pub get
+      - name: Construir APK
+        script: flutter build apk --release
+    artifacts:
+      - build/app/outputs/flutter-apk/app-release.apk
